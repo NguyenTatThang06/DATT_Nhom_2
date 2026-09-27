@@ -4,21 +4,21 @@ public class ProgressionManager : MonoBehaviour
 {
     public static ProgressionManager Instance;
 
-    [Header("Dữ liệu người chơi")]
+    [Header("Cấu hình Database")]
+    public LevelDatabase levelDatabase; 
+
+    [Header("Dữ liệu người chơi hiện tại")]
     public PlayerData playerData;
 
-    // --- CÁC SỰ KIỆN (EVENTS) ĐỂ SAU NÀY UI GẮN VÀO NGHE ---
-    // 1. Sự kiện khi XP thay đổi (Truyền vào: XP hiện tại, XP tối đa của cấp đó)
+    // --- SỰ KIỆN (EVENTS) ---
     public delegate void ExpChangedHandler(int currentExp, int maxExp);
     public event ExpChangedHandler OnExpChanged;
 
-    // 2. Sự kiện khi lên cấp (Truyền vào: Level mới)
-    public delegate void LevelUpHandler(int newLevel);
+    public delegate void LevelUpHandler(int newLevel, string unlockDesc);
     public event LevelUpHandler OnLevelUp;
 
     private void Awake()
     {
-        // Đảm bảo chỉ có 1 ProgressionManager tồn tại trong game
         if (Instance == null)
         {
             Instance = this;
@@ -30,67 +30,79 @@ public class ProgressionManager : MonoBehaviour
             return;
         }
 
-        // Tải dữ liệu khi khởi động game
         LoadGameData();
     }
 
     private void Start()
     {
-        // Gọi một lần đầu game để "nhá hàng" dữ liệu cũ cho các hệ thống (nếu có UI đăng ký sau)
+        UpdateMaxExpForCurrentLevel();
         NotifyUI();
     }
 
-    /// <summary>
-    /// Hàm chính dùng để cộng Kinh nghiệm (XP) từ các hoạt động trong game (ví dụ: thu hoạch cây)
-    /// </summary>
     public void AddExp(int amount)
     {
         if (amount <= 0) return;
 
         playerData.currentExp += amount;
-        Debug.Log($"[Progression] Nhận được {amount} XP. Tổng XP hiện tại: {playerData.currentExp}/{playerData.maxExpForNextLevel}");
+        Debug.Log($"[Progression] Nhận {amount} XP. Tổng XP: {playerData.currentExp}/{playerData.maxExpForNextLevel}");
 
-        // Kiểm tra xem có đủ điều kiện lên cấp không (dùng vòng lặp while đề phòng 1 lần nhận quá nhiều XP lên mấy cấp liền)
         CheckLevelUp();
-
-        // Bắn sự kiện cập nhật XP
         NotifyUI();
-
-        // Lưu game ngay sau khi thay đổi tiến trình
         SaveGameData();
     }
 
     private void CheckLevelUp()
     {
-        while (playerData.currentExp >= playerData.maxExpForNextLevel)
+        LevelData currentLevelData = levelDatabase.GetLevelData(playerData.currentLevel);
+        
+        while (currentLevelData != null && playerData.currentExp >= playerData.maxExpForNextLevel)
         {
             playerData.currentExp -= playerData.maxExpForNextLevel;
             playerData.currentLevel++;
 
-            // Tăng độ khó: Mỗi cấp tiếp theo yêu cầu số XP tăng thêm 25% (hoặc bạn có thể tùy chỉnh công thức)
-            playerData.maxExpForNextLevel = Mathf.RoundToInt(playerData.maxExpForNextLevel * 1.25f);
+            LevelData nextLevelData = levelDatabase.GetLevelData(playerData.currentLevel);
+            
+            string unlockDesc = "";
+            if (nextLevelData != null)
+            {
+                playerData.maxExpForNextLevel = nextLevelData.expRequiredToNextLevel;
+                unlockDesc = nextLevelData.unlockDescription;
+            }
+            else
+            {
+                playerData.maxExpForNextLevel = Mathf.RoundToInt(playerData.maxExpForNextLevel * 1.25f);
+                unlockDesc = "Đã đạt cấp độ tối đa hiện tại của phiên bản game!";
+            }
 
-            Debug.Log($"🎉 CHÚC MỪNG! Đã lên Level {playerData.currentLevel}!");
+            Debug.Log($"🎉 LÊN CẤP! Level mới: {playerData.currentLevel}. Mở khóa: {unlockDesc}");
+            OnLevelUp?.Invoke(playerData.currentLevel, unlockDesc);
 
-            // Bắn sự kiện lên cấp để các hệ thống khác (UnlockSystem, UI Popup Level Up) nhận diện
-            OnLevelUp?.Invoke(playerData.currentLevel);
+            currentLevelData = nextLevelData;
         }
     }
 
-    /// <summary>
-    /// Hàm ép buộc bắn lại sự kiện để UI cập nhật khi vừa mở game hoặc vừa gắn script UI vào
-    /// </summary>
+    private void UpdateMaxExpForCurrentLevel()
+    {
+        if (levelDatabase != null)
+        {
+            LevelData data = levelDatabase.GetLevelData(playerData.currentLevel);
+            if (data != null && data.expRequiredToNextLevel > 0)
+            {
+                playerData.maxExpForNextLevel = data.expRequiredToNextLevel;
+            }
+        }
+    }
+
     public void NotifyUI()
     {
         OnExpChanged?.Invoke(playerData.currentExp, playerData.maxExpForNextLevel);
     }
 
-    // --- HỆ THỐNG LƯU TRỮ CỤC BỘ (LOCAL SAVE/LOAD JSON) ---
+    // --- SAVE / LOAD LOCAL JSON ---
     public void SaveGameData()
     {
         string json = JsonUtility.ToJson(playerData, true);
         System.IO.File.WriteAllText(Application.persistentDataPath + "/player_save.json", json);
-        // Debug.Log("Đã lưu dữ liệu game vào: " + Application.persistentDataPath);
     }
 
     public void LoadGameData()
@@ -100,13 +112,35 @@ public class ProgressionManager : MonoBehaviour
         {
             string json = System.IO.File.ReadAllText(path);
             playerData = JsonUtility.FromJson<PlayerData>(json);
-            Debug.Log($"Đã tải dữ liệu thành công. Level hiện tại: {playerData.currentLevel}");
         }
         else
         {
-            playerData = new PlayerData(); // Khởi tạo dữ liệu mặc định mới tinh
+            playerData = new PlayerData();
             SaveGameData();
-            Debug.Log("Không tìm thấy file save cũ, đã tạo file save mới mặc định.");
         }
+    }
+
+    // --- HÀM RESET DỮ LIỆU ĐÃ BỊ THIẾU TRƯỚC ĐÓ ---
+    public void ResetGameData()
+    {
+        string path = Application.persistentDataPath + "/player_save.json";
+        if (System.IO.File.Exists(path))
+        {
+            System.IO.File.Delete(path);
+            Debug.Log("🗑️ Đã xóa file save cũ trên ổ đĩa!");
+        }
+
+        playerData = new PlayerData();
+        SaveGameData();
+        UpdateMaxExpForCurrentLevel();
+        NotifyUI();
+        
+        Debug.Log("🔄 Đã Reset game về Level 1 thành công!");
+    }
+
+    [ContextMenu("Reset Game Data (Xóa file save)")]
+    public void ResetGameDataFromInspector()
+    {
+        ResetGameData();
     }
 }
