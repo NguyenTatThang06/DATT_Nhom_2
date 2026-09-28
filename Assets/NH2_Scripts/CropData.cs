@@ -1,0 +1,28 @@
+using UnityEngine;
+
+
+
+[CreateAssetMenu(
+    fileName = "CropData",
+    menuName = "Crop Data"
+)]
+public class CropData : ScriptableObject
+{
+    public string cropName = "Wheat";
+
+    public Sprite[] growthSprites;
+
+    public Sprite stubbleSprite;
+
+    public float plantDuration = 1f;
+
+    public float waterDuration = 1f;
+
+    public float growthDuration = 30f;
+
+    public float harvestDuration = 2f;
+
+    public float clearStubbleDuration = 1f;
+
+    public int harvestYield = 1;
+}
