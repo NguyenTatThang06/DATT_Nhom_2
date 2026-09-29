@@ -25,4 +25,8 @@ public class CropData : ScriptableObject
     public float clearStubbleDuration = 1f;
 
     public int harvestYield = 1;
+
+    [Header("Inventory Integration")]
+    public ItemData resultingItemData; // Kéo file ItemData tương ứng (ví dụ: bắp, cà chua...) vào đây
+    public int harvestQuantity = 1;    // Số lượng thu hoạch được mỗi lần
 }

@@ -18,6 +18,6 @@ public class ItemData : ScriptableObject
     [TextArea] public string description;
     public Sprite itemIcon;        // Icon hiển thị lên UI
     public ItemType itemType;      // Phân loại item
-    public int maxStackSize = 99;  // Số lượng tối đa trong 1 ô kho
+    public int maxStackSize = 9999;  // Số lượng tối đa trong 1 ô kho
     public int sellPrice = 10;     // Giá bán ra bằng Xu
 }

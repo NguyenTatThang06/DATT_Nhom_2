@@ -481,14 +481,40 @@ public class FarmPlot : MonoBehaviour
         );
 
         // ========================================================
-        // HARVEST HOÀN TẤT
+        // HARVEST HOÀN TẤT - TÍCH HỢP VÀO KHO (INVENTORY)
         // ========================================================
+        if (cropData is CropData specificCropData && specificCropData.resultingItemData != null)
+        {
+            if (InventoryManager.Instance != null)
+            {
+                // Thêm vào kho, áp dụng đầy đủ cơ chế giới hạn trần maxStackSize và thông báo kho đầy
+                bool addedSuccess = InventoryManager.Instance.AddItem(
+                    specificCropData.resultingItemData, 
+                    specificCropData.harvestQuantity > 0 ? specificCropData.harvestQuantity : 1
+                );
+
+                if (addedSuccess)
+                {
+                    Debug.Log($"[FarmPlot] Đã đưa {specificCropData.harvestQuantity} {specificCropData.resultingItemData.itemName} vào kho thành công!");
+                }
+                else
+                {
+                    Debug.LogWarning("[FarmPlot] Kho đã đầy hoặc đạt giới hạn tối đa, không thể nhận thêm nông sản!");
+                    // Nếu bạn muốn dừng việc chuyển thành gốc rạ khi kho đầy, có thể xử lý hoàn tác ở đây.
+                    // Nhưng hiện tại theo chuẩn game, cây vẫn thu hoạch xong, phần dư thừa sẽ bị từ chối hoặc giữ lại tùy ý bạn.
+                }
+            }
+        }
+        else
+        {
+            Debug.LogWarning("[FarmPlot] CropData chưa được gán resultingItemData để đồng bộ với Inventory!");
+        }
 
         Debug.Log(
             $"Đã thu hoạch {cropData.cropName}."
         );
 
-        // Chuyển thành gốc
+        // Chuyển thành gốc rạ
         State =
             FarmPlotState.Stubble;
 
