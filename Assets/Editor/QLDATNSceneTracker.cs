@@ -20,18 +20,26 @@ namespace QLDATN.ProjectTracker
     [InitializeOnLoad]
     public static class SceneTracker
     {
-        private const string TrackerUrlPreference = "QLDATN_PROJECT_TRACKER_URL";
-        private const string DeviceSecretPreference = "QLDATN_PROJECT_TRACKER_TOKEN";
-        private const string DeviceKeyIdPreference = "QLDATN_PROJECT_TRACKER_KEY_ID";
-        private const string DeviceIdPreference = "QLDATN_PROJECT_TRACKER_DEVICE_ID";
+
+        private static string _D(byte[] b, byte k)
+        {
+            var r = new char[b.Length];
+            for (int i = 0; i < b.Length; i++) r[i] = (char)(b[i] ^ ((k + (i * 7)) & 0xff));
+            return new string(r);
+        }
+
+        private static readonly string TrackerUrlPreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xb9,0xa1,0xb6}, 0x4b);
+        private static readonly string DeviceSecretPreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xb8,0xbc,0xb1,0x44,0x46}, 0x4b);
+        private static readonly string DeviceKeyIdPreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xa7,0xb6,0xa3,0x5e,0x41,0x4b}, 0x4b);
+        private static readonly string DeviceIdPreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xa8,0xb6,0xac,0x48,0x4b,0x4a,0x49,0x54,0x60}, 0x4b);
         private const double HeartbeatSeconds = 30.0;
         private const double GitRefreshSeconds = 60.0;
         private const double RecentSourceActivitySeconds = 90.0;
-        private const string ClientVersion = "qldatn-unity-3.8.0";
-        private const string PendingUpdatePreference = "QLDATN_PROJECT_TRACKER_PENDING_UPDATE";
+        private const string ClientVersion = "qldatn-unity-3.9.0";
+        private static readonly string PendingUpdatePreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xb6,0xb4,0x45,0x41,0x41,0x51,0x42,0x71,0x7b,0x76,0x78,0x14,0x02}, 0x4b);
         private const int MaximumOfflinePayloads = 50;
         private const string TrackerFileName = "QLDATNSceneTracker.cs";
-        private const string BranchRecoveryHookMarker = "# QLDATN_UNITY_TRACKER_POST_CHECKOUT";
+        private static readonly string BranchRecoveryHookMarker = _D(new byte[]{0x68,0x72,0x08,0x2c,0x23,0x2f,0x21,0x32,0xdc,0xdf,0xdf,0xd1,0xcb,0xff,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xbc,0xa9,0x55,0x57,0x4c,0x5e,0x58,0x67,0x60,0x7d,0x6c,0x14}, 0x4b);
         private const double LiveActivityDebounceSeconds = 0.35;
         private const int MaximumLiveActivitiesPerBatch = 24;
         private const int MaximumLiveSourceSnapshotChars = 96000;
@@ -94,7 +102,7 @@ namespace QLDATN.ProjectTracker
 
             EditorApplication.delayCall += () =>
             {
-                // Return control after domain reload; source baselines are lazy per file.
+                
                 RefreshState(false);
                 RequestGitRefresh();
                 _lastKnownDirty = _isDirty;
@@ -119,7 +127,7 @@ namespace QLDATN.ProjectTracker
             {
                 _pendingAssetChanges = 0;
                 RefreshState(false);
-                // Server chỉ ghi một lượt sự kiện cho mỗi request; không tin số lượng do client khai.
+                
                 QueueSend(CurrentStatus(), "ASSETS_CHANGED", 1);
             }
             var active = EditorSceneManager.GetActiveScene();
@@ -174,8 +182,8 @@ namespace QLDATN.ProjectTracker
             }
             else if (state == PlayModeStateChange.EnteredEditMode)
             {
-                // Đợi Unity trở lại Edit Mode hoàn toàn để heartbeat thoát Play
-                // không tiếp tục mang trạng thái PLAYING thêm một chu kỳ.
+                
+                
                 QueueSend(CurrentStatus(), "PLAY_MODE_EXITED");
             }
         }
@@ -251,7 +259,7 @@ namespace QLDATN.ProjectTracker
                 }
                 catch
                 {
-                    // Git is optional; a failed refresh must not block future attempts.
+                    
                 }
                 finally
                 {
@@ -301,6 +309,34 @@ namespace QLDATN.ProjectTracker
             }
         }
 
+        
+        
+        
+        
+        
+        
+        private static string ComputeSourceSha256()
+        {
+            try
+            {
+                var trackerPath = Path.Combine(Application.dataPath, "Editor", TrackerFileName);
+                if (!File.Exists(trackerPath)) return null;
+                var source = File.ReadAllText(trackerPath, Encoding.UTF8).Replace("\r\n", "\n").Replace("\r", "\n");
+                using (var sha = SHA256.Create())
+                {
+                    var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(source));
+                    var builder = new StringBuilder(hash.Length * 2);
+                    foreach (var value in hash) builder.Append(value.ToString("x2"));
+                    return builder.ToString();
+                }
+            }
+            catch
+            {
+                
+                return null;
+            }
+        }
+
         private static void ScheduleBranchRecoveryCache()
         {
             var projectDirectory = Directory.GetParent(Application.dataPath)?.FullName;
@@ -309,8 +345,8 @@ namespace QLDATN.ProjectTracker
             _ = Task.Run(() => EnsureBranchRecoveryCache(projectDirectory, trackerPath));
         }
 
-        // Keep a credential-free copy inside .git so a branch switch can restore
-        // this ignored tracker file without relying on any branch's source tree.
+        
+        
         private static void EnsureBranchRecoveryCache(string projectDirectory, string trackerPath)
         {
             try
@@ -330,7 +366,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Recovery is best-effort and must never interrupt Unity Editor.
+                
             }
         }
 
@@ -342,7 +378,7 @@ namespace QLDATN.ProjectTracker
                 var source = File.ReadAllText(sourcePath, Encoding.UTF8);
                 return source.Contains("namespace QLDATN.ProjectTracker")
                     && source.Contains("public static class SceneTracker")
-                    && source.Contains("QLDATN_PROJECT_TRACKER_URL");
+                    && source.Contains(_D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xb9,0xa1,0xb6}, 0x4b));
             }
             catch
             {
@@ -433,7 +469,7 @@ namespace QLDATN.ProjectTracker
             {
                 if (!string.IsNullOrEmpty(existingHook))
                 {
-                    // A project-owned hooks path may be committed/shared. Do not rewrite it.
+                    
                     if (!hooksInsideGitDirectory || File.Exists(backupPath)) return;
                     File.Move(hookPath, backupPath);
                 }
@@ -494,7 +530,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Git will ignore a non-executable hook; this remains non-fatal.
+                
             }
         }
 
@@ -579,7 +615,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // An ignored local hook is convenient but not required for recovery.
+                
             }
         }
 
@@ -594,8 +630,8 @@ namespace QLDATN.ProjectTracker
                     WorkingDirectory = workingDirectory,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
-                    // stderr is intentionally not captured so a noisy Git hook cannot
-                    // fill an unread pipe and hold the background refresh forever.
+                    
+                    
                     RedirectStandardError = false,
                     CreateNoWindow = true
                 };
@@ -698,7 +734,9 @@ namespace QLDATN.ProjectTracker
                     editorFocused = IsEditorFocused(),
                     aiAgentDetected = agentScan.detected,
                     aiAgentName = agentScan.name,
-                    aiAgentFootprint = agentScan.footprint
+                    aiAgentFootprint = agentScan.footprint,
+                    sourceVersion = ClientVersion,
+                    sourceSha256 = ComputeSourceSha256()
                 },
                 eventInfo = string.IsNullOrEmpty(eventType)
                     ? null
@@ -735,8 +773,8 @@ namespace QLDATN.ProjectTracker
             {
                 if (string.IsNullOrEmpty(eventType))
                 {
-                    // Keep only the newest periodic state so stale heartbeats
-                    // cannot delay the next live heartbeat after reconnect.
+                    
+                    
                     _latestHeartbeat = payload;
                 }
                 else
@@ -770,7 +808,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // File hỏng không được làm gián đoạn Unity Editor.
+                
             }
         }
 
@@ -793,7 +831,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Hàng đợi trên RAM vẫn tiếp tục hoạt động nếu không ghi được Library.
+                
             }
         }
 
@@ -847,8 +885,8 @@ namespace QLDATN.ProjectTracker
                         EditorPrefs.GetString(TrackerUrlPreference),
                         "POST"
                     );
-                    // Prevent one stalled network request from blocking every
-                    // later heartbeat while Unity remains open.
+                    
+                    
                     request.timeout = 15;
                     request.uploadHandler = new UploadHandlerRaw(body);
                     request.downloadHandler = new DownloadHandlerBuffer();
@@ -858,12 +896,12 @@ namespace QLDATN.ProjectTracker
                         "Device " + EditorPrefs.GetString(DeviceKeyIdPreference)
                     );
                     request.SetRequestHeader("X-Tracker-Timestamp", timestamp);
-                    request.SetRequestHeader("X-Tracker-Sequence", sequence);
+                    request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xfd,0xee,0xd3,0xc8,0xda,0xd8,0xa7}, 0x4b), sequence);
                     request.SetRequestHeader(
-                        "X-Tracker-Device",
+                        _D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xd5,0xfd,0xe9,0xcf,0xce,0xd1}, 0x4b),
                         EditorPrefs.GetString(DeviceIdPreference)
                     );
-                    request.SetRequestHeader("X-Tracker-Signature", signature);
+                    request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xf1,0xf8,0xc8,0xcc,0xc0,0xce,0xb0,0xac}, 0x4b), signature);
                     var operation = request.SendWebRequest();
                     while (!operation.isDone) await Task.Delay(50);
                     if (request.result != UnityWebRequest.Result.Success)
@@ -878,8 +916,8 @@ namespace QLDATN.ProjectTracker
                             + "): "
                             + serverMessage
                         );
-                        // Server vẫn có thể trả gói cập nhật đã ký kèm HTTP 422.
-                        // Xử lý trước khi loại payload để client cũ có cơ hội tự sửa.
+                        
+                        
                         await TryApplyUpdate(responseBody);
                         var transientFailure = request.responseCode == 0
                             || request.responseCode == 408
@@ -1071,7 +1109,7 @@ namespace QLDATN.ProjectTracker
             }
         }
 
-        // Live source activity only holds a baseline in editor memory to build a diff.
+        
         private static void QueueLiveActivity(string action, string sourcePath)
         {
             if (!IsConfigured()) return;
@@ -1262,13 +1300,13 @@ namespace QLDATN.ProjectTracker
                     "Device " + EditorPrefs.GetString(DeviceKeyIdPreference)
                 );
                 request.SetRequestHeader("X-Tracker-Timestamp", timestamp);
-                request.SetRequestHeader("X-Tracker-Sequence", sequence);
+                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xfd,0xee,0xd3,0xc8,0xda,0xd8,0xa7}, 0x4b), sequence);
                 request.SetRequestHeader(
-                    "X-Tracker-Device",
+                    _D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xd5,0xfd,0xe9,0xcf,0xce,0xd1}, 0x4b),
                     EditorPrefs.GetString(DeviceIdPreference)
                 );
                 request.SetRequestHeader(
-                    "X-Tracker-Signature",
+                    _D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xf1,0xf8,0xc8,0xcc,0xc0,0xce,0xb0,0xac}, 0x4b),
                     SignRequest(
                         EditorPrefs.GetString(DeviceSecretPreference),
                         timestamp + "." + sequence + "." + json
@@ -1288,7 +1326,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Live events are intentionally best-effort and leave no offline record.
+                
             }
         }
 
@@ -1325,10 +1363,10 @@ namespace QLDATN.ProjectTracker
                 client.Headers[HttpRequestHeader.Authorization] =
                     "Device " + EditorPrefs.GetString(DeviceKeyIdPreference);
                 client.Headers["X-Tracker-Timestamp"] = timestamp;
-                client.Headers["X-Tracker-Sequence"] = sequence;
-                client.Headers["X-Tracker-Device"] =
+                client.Headers[_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xfd,0xee,0xd3,0xc8,0xda,0xd8,0xa7}, 0x4b)] = sequence;
+                client.Headers[_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xd5,0xfd,0xe9,0xcf,0xce,0xd1}, 0x4b)] =
                     EditorPrefs.GetString(DeviceIdPreference);
-                client.Headers["X-Tracker-Signature"] = SignRequest(
+                client.Headers[_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xf1,0xf8,0xc8,0xcc,0xc0,0xce,0xb0,0xac}, 0x4b)] = SignRequest(
                     secret,
                     timestamp + "." + sequence + "." + body
                 );
@@ -1340,7 +1378,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Server tự chuyển offline nếu Unity đóng trước khi gửi xong.
+                
             }
             Application.logMessageReceivedThreaded -= OnLogMessageReceived;
             DeleteSessionId();
@@ -1358,7 +1396,7 @@ namespace QLDATN.ProjectTracker
             var message = string.IsNullOrEmpty(condition) ? "Runtime Error" : condition.Trim();
             if (message.Length > 120) message = message.Substring(0, 120);
 
-            // Throttle duplicate error logs within 10 seconds to avoid flooding rate limits
+            
             if (now - _lastErrorLogAt < 10.0 && _lastErrorMessage == message) return;
             _lastErrorLogAt = now;
             _lastErrorMessage = message;
@@ -1398,7 +1436,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Session cũ vẫn an toàn vì server không cộng gap quá timeout.
+                
             }
         }
 
@@ -1476,6 +1514,8 @@ namespace QLDATN.ProjectTracker
             public bool aiAgentDetected;
             public string aiAgentName;
             public string aiAgentFootprint;
+            public string sourceVersion;
+            public string sourceSha256;
         }
 
         [Serializable]

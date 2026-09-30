@@ -18,12 +18,16 @@ public class PlayFabAuth : MonoBehaviour
     public GameObject registerPanel;
     public GameObject loginPanel;
     public GameObject optionPanel;
+    
+    [Header("BUTTON")]
+    public GameObject exitBtn;
 
     [Header("OTHER")]
     string currentRegisterEmail;
     string currentLoginEmail;
     string currentRegisterPassword;
     string currentLoginPassword;
+
     
     // void Start()
     // {
@@ -51,17 +55,26 @@ public class PlayFabAuth : MonoBehaviour
     // cu phap gan ten panel trong OnClick: GameObject (tenpanelkhonghoa)Panel - Panel = tenpanelkhonghoa
     //vi du trong vscode GameObject loginPanel -> dat ten trong OnClick: login 
 
+    
+
+    public void ClickAnwh2Continue()
+    {
+        optionPanel.SetActive(true);    
+    }
+
     public void OpenPanel(string panelName)
     {
         if(panelName == "login")
         {
             optionPanel.SetActive(false);
             loginPanel.SetActive(true);
+            exitBtn.SetActive(true);
         }
         if(panelName == "register")
         {
             optionPanel.SetActive(false);
             registerPanel.SetActive(true);
+            exitBtn.SetActive(true);
         }
     }
 
@@ -70,6 +83,7 @@ public class PlayFabAuth : MonoBehaviour
         loginPanel.SetActive(false);
         registerPanel.SetActive(false);
         optionPanel.SetActive(true);
+        exitBtn.SetActive(false);
     }
 
     public void PlayerRegister()
