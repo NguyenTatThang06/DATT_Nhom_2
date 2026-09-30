@@ -9,6 +9,7 @@ public class PlayFabAuth : MonoBehaviour
     [Header("REGISTER")]
     public TMP_InputField registerEmailInput;
     public TMP_InputField registerPasswordInput;
+    public TMP_InputField registerUsernameInput;
     
     [Header("LOGIN")]
     public TMP_InputField loginEmailInput;
@@ -18,11 +19,18 @@ public class PlayFabAuth : MonoBehaviour
     public GameObject registerPanel;
     public GameObject loginPanel;
     public GameObject optionPanel;
+    public GameObject loginSuccessPanel;
+    public GameObject settingPanel;
     
     [Header("BUTTON")]
     public GameObject exitBtn;
+    public GameObject clickText;
 
     [Header("OTHER")]
+    public TMP_Text registerStatusText;
+    public TMP_Text loginStatusText;
+    public TMP_Text welcomeText;
+    string currentRegisterUsername;
     string currentRegisterEmail;
     string currentLoginEmail;
     string currentRegisterPassword;
@@ -59,7 +67,8 @@ public class PlayFabAuth : MonoBehaviour
 
     public void ClickAnwh2Continue()
     {
-        optionPanel.SetActive(true);    
+        optionPanel.SetActive(true);
+        clickText.SetActive(false);    
     }
 
     public void OpenPanel(string panelName)
@@ -84,19 +93,43 @@ public class PlayFabAuth : MonoBehaviour
         registerPanel.SetActive(false);
         optionPanel.SetActive(true);
         exitBtn.SetActive(false);
+        loginSuccessPanel.SetActive(false);
+    }
+
+    public void Logoff()
+    {
+        loginPanel.SetActive(false);
+        registerPanel.SetActive(false);
+        optionPanel.SetActive(true);
+        exitBtn.SetActive(false);
+        loginSuccessPanel.SetActive(false);
+    }
+
+    public void SettingOn()
+    {
+        loginSuccessPanel.SetActive(false);
+        settingPanel.SetActive(true);
+    }
+
+    public void Back()
+    {
+        settingPanel.SetActive(false);
+        loginSuccessPanel.SetActive(true);
     }
 
     public void PlayerRegister()
     {
         currentRegisterEmail = registerEmailInput.text;
         currentRegisterPassword = registerPasswordInput.text;
+        currentRegisterUsername = registerUsernameInput.text;
 
         RegisterPlayFabUserRequest request =
             new RegisterPlayFabUserRequest
             {
+                Username = currentRegisterUsername,
                 Email = currentRegisterEmail,
-                Password = currentRegisterPassword,
-                RequireBothUsernameAndEmail = false
+                Password = currentRegisterPassword
+                //RequireBothUsernameAndEmail = false
             };
 
         PlayFabClientAPI.RegisterPlayFabUser(
@@ -134,10 +167,26 @@ public class PlayFabAuth : MonoBehaviour
 
     private void OnLoginSuccess(LoginResult result)
     {
+        PlayFabClientAPI.GetAccountInfo(
+            new GetAccountInfoRequest(),
+
+            result =>
+            {
+                welcomeText.text = "WELCOME\n" + result.AccountInfo.Username;
+            },
+
+            error =>
+            {
+                Debug.LogError(error.GenerateErrorReport());
+            }
+        );
+
         Debug.Log("LOGIN SUCCESS!");
         Debug.Log("PlayFab ID: " + result.PlayFabId);
+        loginStatusText.text = "Login Success!";
 
-        
+        loginSuccessPanel.SetActive(true);
+        loginPanel.SetActive(false);
     }
 
     void OnLoginError(PlayFabError error)
@@ -146,6 +195,7 @@ public class PlayFabAuth : MonoBehaviour
         Debug.LogError(
             error.GenerateErrorReport()
         );
+        loginStatusText.text = "Login Failed!";
 
         // loginStatusText.text =
         // error.ErrorMessage;
@@ -155,11 +205,13 @@ public class PlayFabAuth : MonoBehaviour
     {
         Debug.Log("CREATE ACCOUNT SUCCESS!");
         Debug.Log("PlayFab ID: " + result.PlayFabId);
+        registerStatusText.text = "Register Success!";
     }
 
     private void OnRegisterError(PlayFabError error)
     {
         Debug.LogError("CREATE ACCOUNT FAILED!");
         Debug.LogError(error.GenerateErrorReport());
+        registerStatusText.text = "Register Failed!";
     }
 }
