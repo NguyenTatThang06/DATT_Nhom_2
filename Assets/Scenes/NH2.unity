@@ -116107,7 +116107,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1402373062}
-  - component: {fileID: 1402373063}
   m_Layer: 0
   m_Name: --[Manager]--
   m_TagString: Untagged
@@ -116132,35 +116131,6 @@ Transform:
   - {fileID: 1729530262}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1402373063
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1402373061}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 76bdcd3392df45a42bb952edd3c366c4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::AuditionMinigame
-  sequenceLength: 6
-  timeLimit: 5
-  minigamePanel: {fileID: 0}
-  arrowContainer: {fileID: 0}
-  arrowNodePrefab: {fileID: 0}
-  timerSlider: {fileID: 0}
-  upSprite: {fileID: 0}
-  downSprite: {fileID: 0}
-  leftSprite: {fileID: 0}
-  rightSprite: {fileID: 0}
-  audioSource: {fileID: 0}
-  lofiRewardClip: {fileID: 0}
-  targetSequence: 
-  spawnedArrowImages: []
-  currentIndex: 0
-  remainingTime: 0
-  isPlaying: 0
 --- !u!1 &1406588243
 GameObject:
   m_ObjectHideFlags: 0
@@ -116933,6 +116903,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MusicMiniGameUI
   keyContainer: {fileID: 603269298}
   noteButtonPrefab: {fileID: 8549151776646012040, guid: 6a31115b7131a5244ae698708ea74931, type: 3}
+  currentChallengeSong: {fileID: 0}
+  testSong: {fileID: 11400000, guid: af2f8785e08e86c42a2d7fd0de48cc7a, type: 2}
 --- !u!114 &1591620196
 MonoBehaviour:
   m_ObjectHideFlags: 0

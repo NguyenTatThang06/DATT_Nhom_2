@@ -1,29 +1,20 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using System.Collections;
 
 public class NoteButtonUI : MonoBehaviour
 {
-    [Header("Chỉ số nốt nhạc (0: Do, 1: Re, 2: Mi, 3: Fa, 4: Sol, 5: La, 6: Si)")]
-    public int noteIndex; 
-
-    [Header("UI Components")]
+    [Header("Cấu hình Nốt")]
+    public int noteIndex; // 0: Do, 1: Re, 2: Mi, 3: Fa, 4: Sol, 5: La, 6: Si
     [SerializeField] private TextMeshProUGUI noteNameText;
-
-    private Button noteButton;
 
     private void Awake()
     {
-        noteButton = GetComponent<Button>();
-        if (noteButton != null)
-        {
-            noteButton.onClick.AddListener(PlayThisNote);
-        }
+        // Đã xóa bỏ phần gán màu và event onClick ở đây 
+        // vì MusicMiniGameUI sẽ đảm nhận toàn bộ việc quản lý logic và hiển thị màu.
     }
 
-    /// <summary>
-    /// Hàm thiết lập nhanh tên hiển thị và chỉ số cho nút
-    /// </summary>
     public void SetupNote(int index, string noteName)
     {
         noteIndex = index;
@@ -33,31 +24,35 @@ public class NoteButtonUI : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Phát âm thanh của nốt dựa theo nhạc cụ hiện tại trong InstrumentManager
-    /// </summary>
     public void PlayThisNote()
     {
-        if (InstrumentManager.Instance == null || InstrumentManager.Instance.currentInstrument == null)
+        // 1. Phát âm thanh nốt nhạc thông qua InstrumentManager
+        if (InstrumentManager.Instance != null && InstrumentManager.Instance.currentInstrument != null)
         {
-            Debug.LogWarning("Chưa trang bị nhạc cụ nào trong InstrumentManager!");
-            return;
+            AudioClip noteClip = InstrumentManager.Instance.currentInstrument.GetClipForNote(noteIndex);
+            if (noteClip != null)
+            {
+                AudioSource.PlayClipAtPoint(noteClip, Camera.main.transform.position);
+            }
+            else
+            {
+                Debug.LogWarning($"[NoteButtonUI] Chưa gán file âm thanh cho nốt số {noteIndex}!");
+            }
         }
 
-        // Lấy đúng file âm thanh của nốt này từ nhạc cụ đang chọn
-        AudioClip noteClip = InstrumentManager.Instance.currentInstrument.GetClipForNote(noteIndex);
+        // 2. Kích hoạt hiệu ứng hình ảnh (Chỉ phóng to nhẹ, tuyệt đối KHÔNG đổi màu)
+        StopAllCoroutines();
+        StartCoroutine(PlayButtonEffectRoutine());
+    }
 
-        if (noteClip != null)
-        {
-            // Sử dụng một AudioSource tạm thời hoặc AudioSource chung để phát
-            AudioSource.PlayClipAtPoint(noteClip, Camera.main.transform.position);
-            
-            // TODO: Thêm hiệu ứng chớp sáng (visual effect) tại đây nếu muốn
-            Debug.Log($"🎵 Chơi nốt index: {noteIndex}");
-        }
-        else
-        {
-            Debug.LogWarning($"Chưa gán file âm thanh cho nốt số {noteIndex} trong nhạc cụ hiện tại!");
-        }
+    private IEnumerator PlayButtonEffectRoutine()
+    {
+        // Phóng to nhẹ để tạo cảm giác bấm
+        transform.localScale = Vector3.one * 1.15f;
+
+        yield return new WaitForSeconds(0.12f);
+
+        // Trở về trạng thái kích thước ban đầu
+        transform.localScale = Vector3.one;
     }
 }
