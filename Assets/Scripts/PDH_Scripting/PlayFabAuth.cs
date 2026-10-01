@@ -7,13 +7,14 @@ using UnityEngine.UI;
 public class PlayFabAuth : MonoBehaviour
 {
     [Header("REGISTER")]
-    public TMP_InputField registerEmailInput;
-    public TMP_InputField registerPasswordInput;
-    public TMP_InputField registerUsernameInput;
+    [SerializeField] private TMP_InputField registerEmailInput;
+    [SerializeField] private TMP_InputField registerPasswordInput;
+    [SerializeField] private TMP_InputField registerUsernameInput;
     
     [Header("LOGIN")]
-    public TMP_InputField loginEmailInput;
-    public TMP_InputField loginPasswordInput;
+    [SerializeField] private TMP_InputField loginEmailInput;
+    [SerializeField] private TMP_InputField loginPasswordInput;
+    [SerializeField] private Toggle autoLoginToggle;
 
     [Header("PANEL")]
     public GameObject registerPanel;
@@ -30,6 +31,10 @@ public class PlayFabAuth : MonoBehaviour
     public TMP_Text registerStatusText;
     public TMP_Text loginStatusText;
     public TMP_Text welcomeText;
+
+    private const string AutoLoginKey = "AutoLogin";
+    private const string LoginEmailKey = "LoginEmail";
+    private const string LoginPasswordKey = "LoginPassword";
     string currentRegisterUsername;
     string currentRegisterEmail;
     string currentLoginEmail;
@@ -37,33 +42,41 @@ public class PlayFabAuth : MonoBehaviour
     string currentLoginPassword;
 
     
-    // void Start()
-    // {
-    //     var request = new LoginWithCustomIDRequest
-    //     {
-    //         CustomId = SystemInfo.deviceUniqueIdentifier,
-    //         CreateAccount = true
-    //     };
-
-    //     PlayFabClientAPI.LoginWithCustomID(
-    //         request,
-    //         result =>
-    //         {
-    //             Debug.Log("PLAYFAB LOGIN SUCCESS!");
-    //             Debug.Log("PlayFab ID: " + result.PlayFabId);
-    //         },
-    //         error =>
-    //         {
-    //             Debug.LogError("PLAYFAB LOGIN FAILED!");
-    //             Debug.LogError(error.GenerateErrorReport());
-    //         }
-    //     );
-    // }
+    void Start()
+    {
+        if (PlayerPrefs.GetInt(AutoLoginKey, 0) == 1)
+        {
+            AutoLogin();
+        }
+    }
 
     // cu phap gan ten panel trong OnClick: GameObject (tenpanelkhonghoa)Panel - Panel = tenpanelkhonghoa
     //vi du trong vscode GameObject loginPanel -> dat ten trong OnClick: login 
 
-    
+    private void AutoLogin()
+    {
+        currentLoginEmail = PlayerPrefs.GetString(LoginEmailKey, "");
+        currentLoginPassword = PlayerPrefs.GetString(LoginPasswordKey, "");
+        if(string.IsNullOrEmpty(currentLoginEmail) || string.IsNullOrEmpty(currentLoginPassword))
+        {
+            return;
+        }
+
+        
+
+        LoginWithEmailAddressRequest request =
+            new LoginWithEmailAddressRequest
+            {
+                Email = currentLoginEmail,
+                Password = currentLoginPassword
+            };
+
+        PlayFabClientAPI.LoginWithEmailAddress(
+            request,
+            OnLoginSuccess,
+            OnLoginError
+        );
+    }
 
     public void ClickAnwh2Continue()
     {
@@ -103,6 +116,11 @@ public class PlayFabAuth : MonoBehaviour
         optionPanel.SetActive(true);
         exitBtn.SetActive(false);
         loginSuccessPanel.SetActive(false);
+
+        PlayerPrefs.SetInt(AutoLoginKey, 0);
+        PlayerPrefs.DeleteKey(LoginEmailKey);
+        PlayerPrefs.DeleteKey(LoginPasswordKey);
+        PlayerPrefs.Save();
     }
 
     public void SettingOn()
@@ -181,12 +199,28 @@ public class PlayFabAuth : MonoBehaviour
             }
         );
 
+        if(autoLoginToggle.isOn)
+        {
+            PlayerPrefs.SetInt(AutoLoginKey, 1);
+            PlayerPrefs.SetString(LoginEmailKey, currentLoginEmail);
+            PlayerPrefs.SetString(LoginPasswordKey, currentLoginPassword);
+        }
+        else
+        {
+            PlayerPrefs.SetInt(AutoLoginKey, 0);
+            PlayerPrefs.DeleteKey(LoginEmailKey);
+            PlayerPrefs.DeleteKey(LoginPasswordKey);
+        }
+        PlayerPrefs.Save();
+
         Debug.Log("LOGIN SUCCESS!");
         Debug.Log("PlayFab ID: " + result.PlayFabId);
         loginStatusText.text = "Login Success!";
 
         loginSuccessPanel.SetActive(true);
         loginPanel.SetActive(false);
+        clickText.SetActive(false);
+        exitBtn.SetActive(true);
     }
 
     void OnLoginError(PlayFabError error)
@@ -196,6 +230,11 @@ public class PlayFabAuth : MonoBehaviour
             error.GenerateErrorReport()
         );
         loginStatusText.text = "Login Failed!";
+
+        PlayerPrefs.SetInt(AutoLoginKey, 0);
+        PlayerPrefs.DeleteKey(LoginEmailKey);
+        PlayerPrefs.DeleteKey(LoginPasswordKey);
+        PlayerPrefs.Save();
 
         // loginStatusText.text =
         // error.ErrorMessage;
