@@ -78,6 +78,72 @@ public class PlayFabAuth : MonoBehaviour
         );
     }
 
+    private void AddContactEmail()
+    {
+        AddOrUpdateContactEmailRequest request =
+            new AddOrUpdateContactEmailRequest
+            {
+                EmailAddress = currentRegisterEmail
+            };
+
+        PlayFabClientAPI.AddOrUpdateContactEmail(
+            request,
+            result =>
+            {
+                Debug.Log("CONTACT EMAIL ADDED!");
+                registerStatusText.text = "Please check your email to verify your account!";
+            },
+            error =>
+            {
+                Debug.LogError(error.GenerateErrorReport());
+                registerStatusText.text = "Failed to send verification email!";
+            }
+        );
+    }
+
+    public void CheckEmailVerification()
+    {
+        //currentLoginEmail = loginEmailInput.text;
+
+        PlayFabClientAPI.GetPlayerProfile(
+            new GetPlayerProfileRequest
+            {
+                ProfileConstraints = new PlayerProfileViewConstraints
+                {
+                    ShowContactEmailAddresses = true
+                }
+            },
+            result =>
+            {
+                if (result.PlayerProfile.ContactEmailAddresses != null)
+                {
+                    foreach (var email in result.PlayerProfile.ContactEmailAddresses)
+                    {
+                        if (email.EmailAddress.ToLower() == currentLoginEmail.ToLower())
+                        {
+                            if (email.VerificationStatus.ToString() == "Confirmed")
+                            {
+                                PlayerLogin();
+                            }
+                            else
+                            {
+                                loginStatusText.text = "Please verify your email first!";
+                            }
+
+                            return;
+                        }
+                    }
+                }
+
+                loginStatusText.text = "Please verify your email first!";
+            },
+            error =>
+            {
+                Debug.LogError(error.GenerateErrorReport());
+            }
+        );
+    }
+
     public void ClickAnwh2Continue()
     {
         optionPanel.SetActive(true);
@@ -185,6 +251,7 @@ public class PlayFabAuth : MonoBehaviour
 
     private void OnLoginSuccess(LoginResult result)
     {
+        
         PlayFabClientAPI.GetAccountInfo(
             new GetAccountInfoRequest(),
 
@@ -198,29 +265,105 @@ public class PlayFabAuth : MonoBehaviour
                 Debug.LogError(error.GenerateErrorReport());
             }
         );
+        
+        PlayFabClientAPI.GetPlayerProfile(
+            new GetPlayerProfileRequest
+            {
+                ProfileConstraints = new PlayerProfileViewConstraints
+                {
+                    ShowContactEmailAddresses = true
+                }
+            },
+            result =>
+            {
+                if (result.PlayerProfile.ContactEmailAddresses != null)
+                {
+                    foreach (var email in result.PlayerProfile.ContactEmailAddresses)
+                    {
+                        if (email.EmailAddress.ToLower() == currentLoginEmail.ToLower())
+                        {
+                            if (email.VerificationStatus.ToString() == "Confirmed")
+                            {
+                                
+                                if(autoLoginToggle.isOn)
+                                {
+                                    PlayerPrefs.SetInt(AutoLoginKey, 1);
+                                    PlayerPrefs.SetString(LoginEmailKey, currentLoginEmail);
+                                    PlayerPrefs.SetString(LoginPasswordKey, currentLoginPassword);
+                                }
+                                else
+                                {
+                                    PlayerPrefs.SetInt(AutoLoginKey, 0);
+                                    PlayerPrefs.DeleteKey(LoginEmailKey);
+                                    PlayerPrefs.DeleteKey(LoginPasswordKey);
+                                }
+                                PlayerPrefs.Save();
 
-        if(autoLoginToggle.isOn)
-        {
-            PlayerPrefs.SetInt(AutoLoginKey, 1);
-            PlayerPrefs.SetString(LoginEmailKey, currentLoginEmail);
-            PlayerPrefs.SetString(LoginPasswordKey, currentLoginPassword);
-        }
-        else
-        {
-            PlayerPrefs.SetInt(AutoLoginKey, 0);
-            PlayerPrefs.DeleteKey(LoginEmailKey);
-            PlayerPrefs.DeleteKey(LoginPasswordKey);
-        }
-        PlayerPrefs.Save();
+                                Debug.Log("LOGIN SUCCESS!");
+                                // Debug.Log("PlayFab ID: " + result.PlayFabId);
+                                loginStatusText.text = "Login Success!";
 
-        Debug.Log("LOGIN SUCCESS!");
-        Debug.Log("PlayFab ID: " + result.PlayFabId);
-        loginStatusText.text = "Login Success!";
+                                loginSuccessPanel.SetActive(true);
+                                loginPanel.SetActive(false);
+                                clickText.SetActive(false);
+                                exitBtn.SetActive(true);
+                            }
+                            else
+                            {
+                                loginStatusText.text = "Please verify your email first!";
+                                PlayerPrefs.SetInt(AutoLoginKey, 0);
+                                PlayerPrefs.DeleteKey(LoginEmailKey);
+                                PlayerPrefs.DeleteKey(LoginPasswordKey);
+                            }
 
-        loginSuccessPanel.SetActive(true);
-        loginPanel.SetActive(false);
-        clickText.SetActive(false);
-        exitBtn.SetActive(true);
+                            return;
+                        }
+                    }
+                }
+
+                loginStatusText.text = "Please verify your email first!";
+            },
+            error =>
+            {
+                Debug.LogError(error.GenerateErrorReport());
+            }
+        );
+        // PlayFabClientAPI.GetAccountInfo(
+        //     new GetAccountInfoRequest(),
+
+        //     result =>
+        //     {
+        //         welcomeText.text = "WELCOME\n" + result.AccountInfo.Username;
+        //     },
+
+        //     error =>
+        //     {
+        //         Debug.LogError(error.GenerateErrorReport());
+        //     }
+        // );
+
+        // if(autoLoginToggle.isOn)
+        // {
+        //     PlayerPrefs.SetInt(AutoLoginKey, 1);
+        //     PlayerPrefs.SetString(LoginEmailKey, currentLoginEmail);
+        //     PlayerPrefs.SetString(LoginPasswordKey, currentLoginPassword);
+        // }
+        // else
+        // {
+        //     PlayerPrefs.SetInt(AutoLoginKey, 0);
+        //     PlayerPrefs.DeleteKey(LoginEmailKey);
+        //     PlayerPrefs.DeleteKey(LoginPasswordKey);
+        // }
+        // PlayerPrefs.Save();
+
+        // Debug.Log("LOGIN SUCCESS!");
+        // Debug.Log("PlayFab ID: " + result.PlayFabId);
+        // loginStatusText.text = "Login Success!";
+
+        // loginSuccessPanel.SetActive(true);
+        // loginPanel.SetActive(false);
+        // clickText.SetActive(false);
+        // exitBtn.SetActive(true);
     }
 
     void OnLoginError(PlayFabError error)
@@ -245,6 +388,8 @@ public class PlayFabAuth : MonoBehaviour
         Debug.Log("CREATE ACCOUNT SUCCESS!");
         Debug.Log("PlayFab ID: " + result.PlayFabId);
         registerStatusText.text = "Register Success!";
+
+        AddContactEmail();
     }
 
     private void OnRegisterError(PlayFabError error)
