@@ -20,18 +20,16 @@ public class MusicMiniGameUI : MonoBehaviour
     private string[] noteNames = { "Do", "Re", "Mi", "Fa", "Sol", "La", "Si" };
     private List<NoteButtonUI> spawnedNoteButtons = new List<NoteButtonUI>();
 
-    private void Start()
+    // Đổi chữ "Start" thành "Awake"
+    private void Awake()
     {
-        // 1. Tạo giao diện các nút bấm
         GenerateInstrumentUI();
 
-        // 2. Tự động load và bắt đầu bài nhạc thử thách ngay khi vừa chạy game
         if (testSong != null)
         {
             StartChallenge(testSong);
         }
     }
-
     private void Update()
     {
         if (Keyboard.current == null) return;
@@ -57,6 +55,13 @@ public class MusicMiniGameUI : MonoBehaviour
 
     public void StartChallenge(SongData song)
     {
+        // THÊM DÒNG NÀY ĐỂ FIX LỖI:
+        // Đảm bảo các nút nốt nhạc đã được sinh ra trước khi chạy thử thách
+        if (spawnedNoteButtons.Count == 0)
+        {
+            GenerateInstrumentUI();
+        }
+
         currentChallengeSong = song;
         currentStepIndex = 0;
         isChallengeMode = true;
