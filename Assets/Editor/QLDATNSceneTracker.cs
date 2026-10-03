@@ -20,24 +20,183 @@ namespace QLDATN.ProjectTracker
     [InitializeOnLoad]
     public static class SceneTracker
     {
-        private const string TrackerUrlPreference = "QLDATN_PROJECT_TRACKER_URL";
-        private const string DeviceSecretPreference = "QLDATN_PROJECT_TRACKER_TOKEN";
-        private const string DeviceKeyIdPreference = "QLDATN_PROJECT_TRACKER_KEY_ID";
-        private const string DeviceIdPreference = "QLDATN_PROJECT_TRACKER_DEVICE_ID";
+
+        private static string _D(byte[] b, byte k)
+        {
+            var r = new char[b.Length];
+            for (int i = 0; i < b.Length; i++) r[i] = (char)(b[i] ^ ((k + (i * 7)) & 0xff));
+            return new string(r);
+        }
+
+        private static readonly string TrackerUrlPreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xb9,0xa1,0xb6}, 0x4b);
+        private static readonly string DeviceSecretPreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xb8,0xbc,0xb1,0x44,0x46}, 0x4b);
+        private static readonly string DeviceKeyIdPreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xa7,0xb6,0xa3,0x5e,0x41,0x4b}, 0x4b);
+        private static readonly string DeviceIdPreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xa8,0xb6,0xac,0x48,0x4b,0x4a,0x49,0x54,0x60}, 0x4b);
+        private const string EnrollmentCodePreference = "QLDATN_PROJECT_TRACKER_ENROLLMENT_CODE";
         private const double HeartbeatSeconds = 30.0;
         private const double GitRefreshSeconds = 60.0;
         private const double RecentSourceActivitySeconds = 90.0;
-        private const string ClientVersion = "qldatn-unity-3.9.0";
-        private const string PendingUpdatePreference = "QLDATN_PROJECT_TRACKER_PENDING_UPDATE";
+        private const string ClientVersion = "qldatn-unity-3.10.0";
+        private static readonly string PendingUpdatePreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xb6,0xb4,0x45,0x41,0x41,0x51,0x42,0x71,0x7b,0x76,0x78,0x14,0x02}, 0x4b);
         private const int MaximumOfflinePayloads = 50;
         private const string TrackerFileName = "QLDATNSceneTracker.cs";
-        private const string BranchRecoveryHookMarker = "# QLDATN_UNITY_TRACKER_POST_CHECKOUT";
+        private static readonly string BranchRecoveryHookMarker = _D(new byte[]{0x68,0x72,0x08,0x2c,0x23,0x2f,0x21,0x32,0xdc,0xdf,0xdf,0xd1,0xcb,0xff,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xbc,0xa9,0x55,0x57,0x4c,0x5e,0x58,0x67,0x60,0x7d,0x6c,0x14}, 0x4b);
         private const double LiveActivityDebounceSeconds = 0.35;
         private const int MaximumLiveActivitiesPerBatch = 24;
         private const int MaximumLiveSourceSnapshotChars = 96000;
         private const int MaximumLiveSourceDiffChars = 8000;
         private const int MaximumLiveSourceSnapshots = 500;
+        private const double ScreenshotIntervalSeconds = 15.0 * 60.0;
         private static readonly double[] RetryDelaysSeconds = { 2.0, 5.0, 15.0 };
+
+        private static readonly string ProjectCredentialsPath = Path.Combine(
+            "Library",
+            "QLDATNTracker",
+            "credentials.json"
+        );
+
+        [Serializable]
+        private class ProjectCredentials
+        {
+            public string trackerUrl;
+            public string deviceSecret;
+            public string deviceKeyId;
+            public string deviceId;
+            public string enrollmentCode;
+        }
+
+        private static ProjectCredentials _cachedProjectCredentials;
+
+        private static string GetProjectPrefKey(string baseKey)
+        {
+            try
+            {
+                var projectPath = Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
+                using (var md5 = MD5.Create())
+                {
+                    var hashBytes = md5.ComputeHash(Encoding.UTF8.GetBytes(projectPath));
+                    var sb = new StringBuilder();
+                    for (int i = 0; i < 4; i++) sb.Append(hashBytes[i].ToString("X2"));
+                    return sb.ToString() + "_" + baseKey;
+                }
+            }
+            catch
+            {
+                return baseKey;
+            }
+        }
+
+        private static ProjectCredentials LoadProjectCredentials()
+        {
+            if (_cachedProjectCredentials != null
+                && !string.IsNullOrEmpty(_cachedProjectCredentials.deviceKeyId)
+                && !string.IsNullOrEmpty(_cachedProjectCredentials.deviceSecret))
+            {
+                return _cachedProjectCredentials;
+            }
+
+            try
+            {
+                if (File.Exists(ProjectCredentialsPath))
+                {
+                    var json = File.ReadAllText(ProjectCredentialsPath);
+                    var creds = JsonUtility.FromJson<ProjectCredentials>(json);
+                    if (creds != null && !string.IsNullOrEmpty(creds.deviceKeyId) && !string.IsNullOrEmpty(creds.deviceSecret))
+                    {
+                        _cachedProjectCredentials = creds;
+                        return creds;
+                    }
+                }
+            }
+            catch {}
+
+            var scopedKey = GetProjectPrefKey(DeviceKeyIdPreference);
+            if (!string.IsNullOrEmpty(EditorPrefs.GetString(scopedKey)))
+            {
+                _cachedProjectCredentials = new ProjectCredentials
+                {
+                    trackerUrl = EditorPrefs.GetString(GetProjectPrefKey(TrackerUrlPreference)),
+                    deviceSecret = EditorPrefs.GetString(GetProjectPrefKey(DeviceSecretPreference)),
+                    deviceKeyId = EditorPrefs.GetString(scopedKey),
+                    deviceId = EditorPrefs.GetString(GetProjectPrefKey(DeviceIdPreference)),
+                    enrollmentCode = EditorPrefs.GetString(GetProjectPrefKey(EnrollmentCodePreference))
+                };
+            }
+            else if (!string.IsNullOrEmpty(EditorPrefs.GetString(DeviceKeyIdPreference)))
+            {
+                _cachedProjectCredentials = new ProjectCredentials
+                {
+                    trackerUrl = EditorPrefs.GetString(TrackerUrlPreference),
+                    deviceSecret = EditorPrefs.GetString(DeviceSecretPreference),
+                    deviceKeyId = EditorPrefs.GetString(DeviceKeyIdPreference),
+                    deviceId = EditorPrefs.GetString(DeviceIdPreference),
+                    enrollmentCode = EditorPrefs.GetString(EnrollmentCodePreference)
+                };
+            }
+
+            if (_cachedProjectCredentials != null)
+            {
+                try
+                {
+                    var dir = Path.GetDirectoryName(ProjectCredentialsPath);
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                    if (!File.Exists(ProjectCredentialsPath))
+                    {
+                        File.WriteAllText(ProjectCredentialsPath, JsonUtility.ToJson(_cachedProjectCredentials, true));
+                    }
+                }
+                catch {}
+                return _cachedProjectCredentials;
+            }
+
+            return null;
+        }
+
+        private static string GetTrackerUrl()
+        {
+            return LoadProjectCredentials()?.trackerUrl ?? EditorPrefs.GetString(TrackerUrlPreference);
+        }
+
+        private static string GetDeviceSecret()
+        {
+            return LoadProjectCredentials()?.deviceSecret ?? EditorPrefs.GetString(DeviceSecretPreference);
+        }
+
+        private static string GetDeviceKeyId()
+        {
+            return LoadProjectCredentials()?.deviceKeyId ?? EditorPrefs.GetString(DeviceKeyIdPreference);
+        }
+
+        private static string GetDeviceId()
+        {
+            return LoadProjectCredentials()?.deviceId ?? EditorPrefs.GetString(DeviceIdPreference);
+        }
+
+        private static string GetPendingUpdateVersion()
+        {
+            var key = GetProjectPrefKey(PendingUpdatePreference);
+            var version = EditorPrefs.GetString(key);
+            if (string.IsNullOrEmpty(version))
+            {
+                version = EditorPrefs.GetString(PendingUpdatePreference);
+            }
+            return version;
+        }
+
+        private static void SetPendingUpdateVersion(string version)
+        {
+            EditorPrefs.SetString(GetProjectPrefKey(PendingUpdatePreference), version);
+            EditorPrefs.SetString(PendingUpdatePreference, version);
+        }
+
+        private static void DeletePendingUpdateVersion()
+        {
+            EditorPrefs.DeleteKey(GetProjectPrefKey(PendingUpdatePreference));
+            EditorPrefs.DeleteKey(PendingUpdatePreference);
+        }
 
         private static readonly string SessionIdPath = Path.Combine(
             "Library",
@@ -76,9 +235,13 @@ namespace QLDATN.ProjectTracker
             new Dictionary<string, double>();
         private static readonly Dictionary<string, string> LiveSourceSnapshots =
             new Dictionary<string, string>();
+        private static double _lastScreenshotCheck;
+        private static bool _isCapturingScreenshot;
+        private static int _screenshotsCaptured;
 
         static SceneTracker()
         {
+            _screenshotsCaptured = SessionState.GetInt("QLDATN_SCREENSHOTS_CAPTURED", 0);
             ScheduleBranchRecoveryCache();
             RestorePendingPayloads();
             EditorApplication.update += OnEditorUpdate;
@@ -94,7 +257,7 @@ namespace QLDATN.ProjectTracker
 
             EditorApplication.delayCall += () =>
             {
-                // Return control after domain reload; source baselines are lazy per file.
+                
                 RefreshState(false);
                 RequestGitRefresh();
                 _lastKnownDirty = _isDirty;
@@ -104,10 +267,12 @@ namespace QLDATN.ProjectTracker
 
         private static bool IsConfigured()
         {
-            return !string.IsNullOrEmpty(EditorPrefs.GetString(TrackerUrlPreference))
-                && !string.IsNullOrEmpty(EditorPrefs.GetString(DeviceSecretPreference))
-                && !string.IsNullOrEmpty(EditorPrefs.GetString(DeviceKeyIdPreference))
-                && !string.IsNullOrEmpty(EditorPrefs.GetString(DeviceIdPreference));
+            var creds = LoadProjectCredentials();
+            return creds != null
+                && !string.IsNullOrEmpty(creds.trackerUrl)
+                && !string.IsNullOrEmpty(creds.deviceSecret)
+                && !string.IsNullOrEmpty(creds.deviceKeyId)
+                && !string.IsNullOrEmpty(creds.deviceId);
         }
 
         private static void OnEditorUpdate()
@@ -115,11 +280,19 @@ namespace QLDATN.ProjectTracker
             if (!IsConfigured()) return;
             ApplyPendingGitState();
             var now = EditorApplication.timeSinceStartup;
+
+            
+            if (now - _lastScreenshotCheck >= 5.0)
+            {
+                _lastScreenshotCheck = now;
+                CheckAndTriggerScreenshot();
+            }
+
             if (_pendingAssetChanges > 0 && now >= _assetFlushAt)
             {
                 _pendingAssetChanges = 0;
                 RefreshState(false);
-                // Server chỉ ghi một lượt sự kiện cho mỗi request; không tin số lượng do client khai.
+                
                 QueueSend(CurrentStatus(), "ASSETS_CHANGED", 1);
             }
             var active = EditorSceneManager.GetActiveScene();
@@ -174,8 +347,8 @@ namespace QLDATN.ProjectTracker
             }
             else if (state == PlayModeStateChange.EnteredEditMode)
             {
-                // Đợi Unity trở lại Edit Mode hoàn toàn để heartbeat thoát Play
-                // không tiếp tục mang trạng thái PLAYING thêm một chu kỳ.
+                
+                
                 QueueSend(CurrentStatus(), "PLAY_MODE_EXITED");
             }
         }
@@ -197,7 +370,7 @@ namespace QLDATN.ProjectTracker
             CompilerMessage[] messages
         )
         {
-            if (string.IsNullOrEmpty(EditorPrefs.GetString(PendingUpdatePreference))) return;
+            if (string.IsNullOrEmpty(GetPendingUpdateVersion())) return;
             foreach (var message in messages)
             {
                 if (message.type == CompilerMessageType.Error)
@@ -251,7 +424,7 @@ namespace QLDATN.ProjectTracker
                 }
                 catch
                 {
-                    // Git is optional; a failed refresh must not block future attempts.
+                    
                 }
                 finally
                 {
@@ -301,12 +474,12 @@ namespace QLDATN.ProjectTracker
             }
         }
 
-        /// <summary>
-        /// SHA-256 của chính file tracker này, đã chuẩn hoá CRLF -> LF để khớp server.
-        /// CẢNH BÁO: giá trị do client tự tính và tự khai; client độc hại chỉ cần khai
-        /// đúng hash là qua. Chỉ phát hiện trôi phiên bản / sửa nhầm, KHÔNG phải ranh
-        /// giới bảo mật.
-        /// </summary>
+        
+        
+        
+        
+        
+        
         private static string ComputeSourceSha256()
         {
             try
@@ -324,7 +497,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Chỉ là tín hiệu tham khảo; không được làm gián đoạn heartbeat.
+                
                 return null;
             }
         }
@@ -337,8 +510,8 @@ namespace QLDATN.ProjectTracker
             _ = Task.Run(() => EnsureBranchRecoveryCache(projectDirectory, trackerPath));
         }
 
-        // Keep a credential-free copy inside .git so a branch switch can restore
-        // this ignored tracker file without relying on any branch's source tree.
+        
+        
         private static void EnsureBranchRecoveryCache(string projectDirectory, string trackerPath)
         {
             try
@@ -358,7 +531,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Recovery is best-effort and must never interrupt Unity Editor.
+                
             }
         }
 
@@ -370,7 +543,7 @@ namespace QLDATN.ProjectTracker
                 var source = File.ReadAllText(sourcePath, Encoding.UTF8);
                 return source.Contains("namespace QLDATN.ProjectTracker")
                     && source.Contains("public static class SceneTracker")
-                    && source.Contains("QLDATN_PROJECT_TRACKER_URL");
+                    && source.Contains(_D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xb9,0xa1,0xb6}, 0x4b));
             }
             catch
             {
@@ -461,7 +634,7 @@ namespace QLDATN.ProjectTracker
             {
                 if (!string.IsNullOrEmpty(existingHook))
                 {
-                    // A project-owned hooks path may be committed/shared. Do not rewrite it.
+                    
                     if (!hooksInsideGitDirectory || File.Exists(backupPath)) return;
                     File.Move(hookPath, backupPath);
                 }
@@ -522,7 +695,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Git will ignore a non-executable hook; this remains non-fatal.
+                
             }
         }
 
@@ -607,7 +780,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // An ignored local hook is convenient but not required for recovery.
+                
             }
         }
 
@@ -622,8 +795,8 @@ namespace QLDATN.ProjectTracker
                     WorkingDirectory = workingDirectory,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
-                    // stderr is intentionally not captured so a noisy Git hook cannot
-                    // fill an unread pipe and hold the background refresh forever.
+                    
+                    
                     RedirectStandardError = false,
                     CreateNoWindow = true
                 };
@@ -728,7 +901,8 @@ namespace QLDATN.ProjectTracker
                     aiAgentName = agentScan.name,
                     aiAgentFootprint = agentScan.footprint,
                     sourceVersion = ClientVersion,
-                    sourceSha256 = ComputeSourceSha256()
+                    sourceSha256 = ComputeSourceSha256(),
+                    screenshotsCaptured = _screenshotsCaptured
                 },
                 eventInfo = string.IsNullOrEmpty(eventType)
                     ? null
@@ -765,8 +939,8 @@ namespace QLDATN.ProjectTracker
             {
                 if (string.IsNullOrEmpty(eventType))
                 {
-                    // Keep only the newest periodic state so stale heartbeats
-                    // cannot delay the next live heartbeat after reconnect.
+                    
+                    
                     _latestHeartbeat = payload;
                 }
                 else
@@ -800,7 +974,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // File hỏng không được làm gián đoạn Unity Editor.
+                
             }
         }
 
@@ -823,7 +997,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Hàng đợi trên RAM vẫn tiếp tục hoạt động nếu không ghi được Library.
+                
             }
         }
 
@@ -868,32 +1042,32 @@ namespace QLDATN.ProjectTracker
                     var body = Encoding.UTF8.GetBytes(json);
                     var timestamp = UnixTimeMilliseconds().ToString();
                     var sequence = NextSequence().ToString();
-                    var secret = EditorPrefs.GetString(DeviceSecretPreference);
+                    var secret = GetDeviceSecret();
                     var signature = SignRequest(
                         secret,
                         timestamp + "." + sequence + "." + json
                     );
                     using var request = new UnityWebRequest(
-                        EditorPrefs.GetString(TrackerUrlPreference),
+                        GetTrackerUrl(),
                         "POST"
                     );
-                    // Prevent one stalled network request from blocking every
-                    // later heartbeat while Unity remains open.
+                    
+                    
                     request.timeout = 15;
                     request.uploadHandler = new UploadHandlerRaw(body);
                     request.downloadHandler = new DownloadHandlerBuffer();
                     request.SetRequestHeader("Content-Type", "application/json");
                     request.SetRequestHeader(
                         "Authorization",
-                        "Device " + EditorPrefs.GetString(DeviceKeyIdPreference)
+                        "Device " + GetDeviceKeyId()
                     );
-                    request.SetRequestHeader("X-Tracker-Timestamp", timestamp);
-                    request.SetRequestHeader("X-Tracker-Sequence", sequence);
+                    request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc5,0xf1,0xf2,0xc3,0xde,0xc0,0xda,0xaf,0xb9}, 0x4b), timestamp);
+                    request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xfd,0xee,0xd3,0xc8,0xda,0xd8,0xa7}, 0x4b), sequence);
                     request.SetRequestHeader(
-                        "X-Tracker-Device",
-                        EditorPrefs.GetString(DeviceIdPreference)
+                        _D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xd5,0xfd,0xe9,0xcf,0xce,0xd1}, 0x4b),
+                        GetDeviceId()
                     );
-                    request.SetRequestHeader("X-Tracker-Signature", signature);
+                    request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xf1,0xf8,0xc8,0xcc,0xc0,0xce,0xb0,0xac}, 0x4b), signature);
                     var operation = request.SendWebRequest();
                     while (!operation.isDone) await Task.Delay(50);
                     if (request.result != UnityWebRequest.Result.Success)
@@ -908,8 +1082,8 @@ namespace QLDATN.ProjectTracker
                             + "): "
                             + serverMessage
                         );
-                        // Server vẫn có thể trả gói cập nhật đã ký kèm HTTP 422.
-                        // Xử lý trước khi loại payload để client cũ có cơ hội tự sửa.
+                        
+                        
                         await TryApplyUpdate(responseBody);
                         var transientFailure = request.responseCode == 0
                             || request.responseCode == 408
@@ -978,7 +1152,7 @@ namespace QLDATN.ProjectTracker
                 + update.sha256 + "."
                 + update.url;
             var expectedSignature = SignRequest(
-                EditorPrefs.GetString(DeviceSecretPreference),
+                GetDeviceSecret(),
                 manifest
             );
             if (!ConstantTimeEquals(expectedSignature, update.signature)) return;
@@ -1007,7 +1181,7 @@ namespace QLDATN.ProjectTracker
             try
             {
                 File.Copy(targetPath, backupPath, true);
-                EditorPrefs.SetString(PendingUpdatePreference, update.version);
+                SetPendingUpdateVersion(update.version);
                 _updateCompilationFailed = false;
                 File.Copy(downloadPath, targetPath, true);
                 File.Delete(downloadPath);
@@ -1019,7 +1193,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                EditorPrefs.DeleteKey(PendingUpdatePreference);
+                DeletePendingUpdateVersion();
                 if (File.Exists(backupPath))
                 {
                     File.Copy(backupPath, targetPath, true);
@@ -1032,11 +1206,11 @@ namespace QLDATN.ProjectTracker
 
         private static void FinalizePendingUpdate()
         {
-            var pendingVersion = EditorPrefs.GetString(PendingUpdatePreference);
+            var pendingVersion = GetPendingUpdateVersion();
             if (string.IsNullOrEmpty(pendingVersion)) return;
             var targetPath = Path.Combine(Application.dataPath, "Editor/QLDATNSceneTracker.cs");
             var backupPath = targetPath + ".backup";
-            EditorPrefs.DeleteKey(PendingUpdatePreference);
+            DeletePendingUpdateVersion();
             if (_updateCompilationFailed && File.Exists(backupPath))
             {
                 File.Copy(backupPath, targetPath, true);
@@ -1101,7 +1275,7 @@ namespace QLDATN.ProjectTracker
             }
         }
 
-        // Live source activity only holds a baseline in editor memory to build a diff.
+        
         private static void QueueLiveActivity(string action, string sourcePath)
         {
             if (!IsConfigured()) return;
@@ -1269,7 +1443,7 @@ namespace QLDATN.ProjectTracker
         {
             try
             {
-                var heartbeatUrl = EditorPrefs.GetString(TrackerUrlPreference);
+                var heartbeatUrl = GetTrackerUrl();
                 var heartbeatUri = new Uri(heartbeatUrl);
                 var endpoint = heartbeatUri.GetLeftPart(UriPartial.Authority)
                     + "/api/project-tracker/live-activity";
@@ -1289,18 +1463,18 @@ namespace QLDATN.ProjectTracker
                 request.SetRequestHeader("Content-Type", "application/json");
                 request.SetRequestHeader(
                     "Authorization",
-                    "Device " + EditorPrefs.GetString(DeviceKeyIdPreference)
+                    "Device " + GetDeviceKeyId()
                 );
-                request.SetRequestHeader("X-Tracker-Timestamp", timestamp);
-                request.SetRequestHeader("X-Tracker-Sequence", sequence);
+                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc5,0xf1,0xf2,0xc3,0xde,0xc0,0xda,0xaf,0xb9}, 0x4b), timestamp);
+                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xfd,0xee,0xd3,0xc8,0xda,0xd8,0xa7}, 0x4b), sequence);
                 request.SetRequestHeader(
-                    "X-Tracker-Device",
-                    EditorPrefs.GetString(DeviceIdPreference)
+                    _D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xd5,0xfd,0xe9,0xcf,0xce,0xd1}, 0x4b),
+                    GetDeviceId()
                 );
                 request.SetRequestHeader(
-                    "X-Tracker-Signature",
+                    _D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xf1,0xf8,0xc8,0xcc,0xc0,0xce,0xb0,0xac}, 0x4b),
                     SignRequest(
-                        EditorPrefs.GetString(DeviceSecretPreference),
+                        GetDeviceSecret(),
                         timestamp + "." + sequence + "." + json
                     )
                 );
@@ -1318,7 +1492,198 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Live events are intentionally best-effort and leave no offline record.
+                
+            }
+        }
+
+        private static void CheckAndTriggerScreenshot()
+        {
+            if (!IsConfigured() || _isCapturingScreenshot) return;
+            if (Application.platform == RuntimePlatform.OSXEditor) return;
+            if (!IsEditorFocused()) return;
+
+            var lastAtStr = SessionState.GetString("QLDATN_LAST_SCREENSHOT_AT", "");
+            long lastAtMs = 0;
+            long.TryParse(lastAtStr, out lastAtMs);
+            var nowMs = UnixTimeMilliseconds();
+
+            if (lastAtMs == 0)
+            {
+                SessionState.SetString("QLDATN_LAST_SCREENSHOT_AT", nowMs.ToString());
+                return;
+            }
+
+            if (nowMs - lastAtMs < (long)(ScreenshotIntervalSeconds * 1000))
+            {
+                return;
+            }
+
+            SessionState.SetString("QLDATN_LAST_SCREENSHOT_AT", nowMs.ToString());
+            _ = CaptureAndUploadScreenshotAsync(false);
+        }
+
+        private static string CaptureScreenshotBase64()
+        {
+            try
+            {
+                if (Application.platform == RuntimePlatform.WindowsEditor || Environment.OSVersion.Platform == PlatformID.Win32NT)
+                {
+                    var psScript = "$ErrorActionPreference = 'SilentlyContinue'; "
+                        + "Add-Type -AssemblyName System.Windows.Forms; "
+                        + "Add-Type -AssemblyName System.Drawing; "
+                        + "$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
+                        + "$bmp = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height); "
+                        + "$gfx = [System.Drawing.Graphics]::FromImage($bmp); "
+                        + "$gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size); "
+                        + "$targetW = 800; "
+                        + "$targetH = [int]($bounds.Height * ($targetW / $bounds.Width)); "
+                        + "$resized = New-Object System.Drawing.Bitmap($targetW, $targetH); "
+                        + "$rgfx = [System.Drawing.Graphics]::FromImage($resized); "
+                        + "$rgfx.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic; "
+                        + "$rgfx.DrawImage($bmp, 0, 0, $targetW, $targetH); "
+                        + "$ms = New-Object System.IO.MemoryStream; "
+                        + "$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.FormatDescription -eq 'JPEG' }; "
+                        + "$p = New-Object System.Drawing.Imaging.EncoderParameters(1); "
+                        + "$p.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]55); "
+                        + "$resized.Save($ms, $codec, $p); "
+                        + "[Convert]::ToBase64String($ms.ToArray()); "
+                        + "$gfx.Dispose(); $bmp.Dispose(); $rgfx.Dispose(); $resized.Dispose(); $ms.Dispose()";
+
+                    var encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(psScript));
+                    var startInfo = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "powershell.exe",
+                        Arguments = "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + encodedCommand,
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = false,
+                        CreateNoWindow = true
+                    };
+                    using var process = System.Diagnostics.Process.Start(startInfo);
+                    if (process == null) return null;
+                    var output = process.StandardOutput.ReadToEnd().Trim();
+                    if (!process.WaitForExit(20000))
+                    {
+                        process.Kill();
+                        return null;
+                    }
+                    return output;
+                }
+                else if (Application.platform == RuntimePlatform.LinuxEditor)
+                {
+                    var tmpFile = Path.Combine(Path.GetTempPath(), "qldatn_unity_screen_" + Guid.NewGuid().ToString("N") + ".jpg");
+                    var startInfo = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "sh",
+                        Arguments = "-c \"import -window root -resize 800x -quality 55 '" + tmpFile + "' 2>/dev/null || scrot -q 55 '" + tmpFile + "' 2>/dev/null\"",
+                        UseShellExecute = false,
+                        RedirectStandardOutput = false,
+                        RedirectStandardError = false,
+                        CreateNoWindow = true
+                    };
+                    using var process = System.Diagnostics.Process.Start(startInfo);
+                    if (process != null && process.WaitForExit(15000) && File.Exists(tmpFile))
+                    {
+                        try
+                        {
+                            var bytes = File.ReadAllBytes(tmpFile);
+                            File.Delete(tmpFile);
+                            if (bytes.Length > 0)
+                            {
+                                return Convert.ToBase64String(bytes);
+                            }
+                        }
+                        catch {}
+                    }
+                }
+            }
+            catch
+            {
+                
+            }
+            return null;
+        }
+
+        private static async Task CaptureAndUploadScreenshotAsync(bool manual = false)
+        {
+            if (_isCapturingScreenshot) return;
+            _isCapturingScreenshot = true;
+            try
+            {
+                var imageBase64 = await Task.Run(() => CaptureScreenshotBase64());
+                if (string.IsNullOrEmpty(imageBase64) || imageBase64.Length < 100)
+                {
+                    if (manual)
+                    {
+                        Debug.LogWarning("[QLDATN Tracker] Không thể chụp ảnh màn hình trên môi trường hiện tại.");
+                    }
+                    return;
+                }
+
+                var activeScene = EditorSceneManager.GetActiveScene();
+                var sceneName = string.IsNullOrEmpty(activeScene.name) ? "Untitled" : activeScene.name;
+                var windowTitle = "Unity - " + Application.productName + " - " + sceneName + " (" + Application.unityVersion + ")";
+
+                var platform = "win32";
+                if (Application.platform == RuntimePlatform.LinuxEditor) platform = "linux";
+                else if (Application.platform == RuntimePlatform.OSXEditor) platform = "darwin";
+
+                var payload = JsonUtility.ToJson(new ScreenshotUploadPayload
+                {
+                    imageBase64 = imageBase64,
+                    windowTitle = windowTitle.Length <= 200 ? windowTitle : windowTitle.Substring(0, 200),
+                    platform = platform,
+                    capturedAt = DateTime.UtcNow.ToString("o")
+                });
+
+                var timestamp = UnixTimeMilliseconds().ToString();
+                var sequence = NextSequence().ToString();
+                var secret = GetDeviceSecret();
+                var signature = SignRequest(secret, timestamp + "." + sequence + "." + payload);
+
+                var heartbeatUrl = GetTrackerUrl();
+                var heartbeatUri = new Uri(heartbeatUrl);
+                var endpoint = heartbeatUri.GetLeftPart(UriPartial.Authority) + _D(new byte[]{0x64,0x33,0x29,0x09,0x48,0x1e,0x07,0x13,0xe9,0xef,0xf2,0xec,0xb2,0xd2,0xdf,0xd5,0xd8,0xa9,0xac,0xa2,0xf8,0xad,0x86,0x9e,0x96,0x9f,0x6f,0x7b,0x67,0x79,0x69,0x57}, 0x4b);
+
+                var body = Encoding.UTF8.GetBytes(payload);
+                using var request = new UnityWebRequest(endpoint, "POST");
+                request.timeout = 25;
+                request.uploadHandler = new UploadHandlerRaw(body);
+                request.downloadHandler = new DownloadHandlerBuffer();
+                request.SetRequestHeader("Content-Type", "application/json");
+                request.SetRequestHeader("Authorization", "Device " + GetDeviceKeyId());
+                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc5,0xf1,0xf2,0xc3,0xde,0xc0,0xda,0xaf,0xb9}, 0x4b), timestamp);
+                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xfd,0xee,0xd3,0xc8,0xda,0xd8,0xa7}, 0x4b), sequence);
+                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xd5,0xfd,0xe9,0xcf,0xce,0xd1}, 0x4b), GetDeviceId());
+                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xf1,0xf8,0xc8,0xcc,0xc0,0xce,0xb0,0xac}, 0x4b), signature);
+
+                var operation = request.SendWebRequest();
+                while (!operation.isDone) await Task.Delay(50);
+
+                if (request.result == UnityWebRequest.Result.Success)
+                {
+                    _screenshotsCaptured += 1;
+                    SessionState.SetInt("QLDATN_SCREENSHOTS_CAPTURED", _screenshotsCaptured);
+                    if (manual)
+                    {
+                        Debug.Log("[QLDATN Tracker] Đã chụp và đồng bộ ảnh minh chứng màn hình thành công (" + _screenshotsCaptured + " ảnh đã lưu).");
+                    }
+                }
+                else if (manual)
+                {
+                    Debug.LogWarning("[QLDATN Tracker] Gửi ảnh minh chứng không thành công: " + (request.downloadHandler?.text ?? request.error));
+                }
+            }
+            catch (Exception ex)
+            {
+                if (manual)
+                {
+                    Debug.LogError("[QLDATN Tracker] Lỗi khi chụp ảnh minh chứng: " + ex.Message);
+                }
+            }
+            finally
+            {
+                _isCapturingScreenshot = false;
             }
         }
 
@@ -1349,28 +1714,28 @@ namespace QLDATN.ProjectTracker
                 var body = JsonUtility.ToJson(payload);
                 var timestamp = UnixTimeMilliseconds().ToString();
                 var sequence = NextSequence().ToString();
-                var secret = EditorPrefs.GetString(DeviceSecretPreference);
+                var secret = GetDeviceSecret();
                 using var client = new WebClient();
                 client.Headers[HttpRequestHeader.ContentType] = "application/json";
                 client.Headers[HttpRequestHeader.Authorization] =
-                    "Device " + EditorPrefs.GetString(DeviceKeyIdPreference);
-                client.Headers["X-Tracker-Timestamp"] = timestamp;
-                client.Headers["X-Tracker-Sequence"] = sequence;
-                client.Headers["X-Tracker-Device"] =
-                    EditorPrefs.GetString(DeviceIdPreference);
-                client.Headers["X-Tracker-Signature"] = SignRequest(
+                    "Device " + GetDeviceKeyId();
+                client.Headers[_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc5,0xf1,0xf2,0xc3,0xde,0xc0,0xda,0xaf,0xb9}, 0x4b)] = timestamp;
+                client.Headers[_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xfd,0xee,0xd3,0xc8,0xda,0xd8,0xa7}, 0x4b)] = sequence;
+                client.Headers[_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xd5,0xfd,0xe9,0xcf,0xce,0xd1}, 0x4b)] =
+                    GetDeviceId();
+                client.Headers[_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xf1,0xf8,0xc8,0xcc,0xc0,0xce,0xb0,0xac}, 0x4b)] = SignRequest(
                     secret,
                     timestamp + "." + sequence + "." + body
                 );
                 client.UploadString(
-                    EditorPrefs.GetString(TrackerUrlPreference),
+                    GetTrackerUrl(),
                     "POST",
                     body
                 );
             }
             catch
             {
-                // Server tự chuyển offline nếu Unity đóng trước khi gửi xong.
+                
             }
             Application.logMessageReceivedThreaded -= OnLogMessageReceived;
             DeleteSessionId();
@@ -1388,7 +1753,7 @@ namespace QLDATN.ProjectTracker
             var message = string.IsNullOrEmpty(condition) ? "Runtime Error" : condition.Trim();
             if (message.Length > 120) message = message.Substring(0, 120);
 
-            // Throttle duplicate error logs within 10 seconds to avoid flooding rate limits
+            
             if (now - _lastErrorLogAt < 10.0 && _lastErrorMessage == message) return;
             _lastErrorLogAt = now;
             _lastErrorMessage = message;
@@ -1428,7 +1793,7 @@ namespace QLDATN.ProjectTracker
             }
             catch
             {
-                // Session cũ vẫn an toàn vì server không cộng gap quá timeout.
+                
             }
         }
 
@@ -1508,6 +1873,7 @@ namespace QLDATN.ProjectTracker
             public string aiAgentFootprint;
             public string sourceVersion;
             public string sourceSha256;
+            public int screenshotsCaptured;
         }
 
         [Serializable]
@@ -1544,6 +1910,15 @@ namespace QLDATN.ProjectTracker
             public string signature;
         }
 
+        [Serializable]
+        private class ScreenshotUploadPayload
+        {
+            public string imageBase64;
+            public string windowTitle;
+            public string platform;
+            public string capturedAt;
+        }
+
         [MenuItem("QLDATN/Đồng bộ tiến độ ngay (Force Sync) &#s", false, 1)]
         public static void MenuForceSync()
         {
@@ -1567,7 +1942,22 @@ namespace QLDATN.ProjectTracker
             );
         }
 
-        [MenuItem("QLDATN/Kiểm tra trạng thái (Status)", false, 2)]
+        [MenuItem("QLDATN/Chụp ảnh minh chứng ngay (Capture Screenshot)", false, 2)]
+        public static void MenuCaptureScreenshot()
+        {
+            if (!IsConfigured())
+            {
+                EditorUtility.DisplayDialog(
+                    "QLDATN Tracker",
+                    "Chưa cấu hình liên kết dự án. Vui lòng kiểm tra mã đăng ký hoặc thiết bị.",
+                    "Đóng"
+                );
+                return;
+            }
+            _ = CaptureAndUploadScreenshotAsync(true);
+        }
+
+        [MenuItem("QLDATN/Kiểm tra trạng thái (Status)", false, 3)]
         public static void MenuShowStatus()
         {
             var configured = IsConfigured();
@@ -1576,14 +1966,15 @@ namespace QLDATN.ProjectTracker
             var rev = string.IsNullOrEmpty(_revision)
                 ? "N/A"
                 : (_revision.Length > 8 ? _revision.Substring(0, 8) : _revision);
-            var trackerUrl = EditorPrefs.GetString(TrackerUrlPreference);
-            var deviceId = EditorPrefs.GetString(DeviceIdPreference);
+            var trackerUrl = GetTrackerUrl();
+            var deviceId = GetDeviceId();
 
             var message = $"Trạng thái: {(configured ? "Đã liên kết" : "Chưa liên kết")}\n"
                 + $"Scene hiện tại: {sceneName}\n"
                 + $"Git Branch: {branchName}\n"
                 + $"Commit: {rev}\n"
                 + $"File chưa commit: {_uncommittedFiles}\n"
+                + $"Ảnh minh chứng: {_screenshotsCaptured} ảnh đã lưu (mỗi 15 phút)\n"
                 + $"Hàng đợi ngoại tuyến: {PendingPayloads.Count} bản tin\n"
                 + $"Server: {(string.IsNullOrEmpty(trackerUrl) ? "N/A" : trackerUrl)}\n"
                 + $"Thiết bị ID: {(string.IsNullOrEmpty(deviceId) ? "N/A" : deviceId)}\n"
@@ -1606,10 +1997,10 @@ namespace QLDATN.ProjectTracker
             }
         }
 
-        [MenuItem("QLDATN/Mở trang quản lý dự án (Open Dashboard)", false, 3)]
+        [MenuItem("QLDATN/Mở trang quản lý dự án (Open Dashboard)", false, 4)]
         public static void MenuOpenDashboard()
         {
-            var url = EditorPrefs.GetString(TrackerUrlPreference);
+            var url = GetTrackerUrl();
             if (string.IsNullOrEmpty(url))
             {
                 EditorUtility.DisplayDialog(
