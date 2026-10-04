@@ -12,7 +12,7 @@ public class PlayerController : MonoBehaviour
     private Rigidbody2D rb;
     private Animator myAnimator;
     private SpriteRenderer mySpriteRender;
-
+    public bool FacingLeft { get; private set; }
 
     private void Awake() {
         playerControls = new PlayerControls();
@@ -45,14 +45,20 @@ public class PlayerController : MonoBehaviour
         rb.MovePosition(rb.position + movement * (moveSpeed * Time.fixedDeltaTime));
     }
 
-    private void AdjustPlayerFacingDirection() {
+    private void AdjustPlayerFacingDirection()
+    {
         Vector3 mousePos = Mouse.current.position.ReadValue();
         Vector3 playerScreenPoint = Camera.main.WorldToScreenPoint(transform.position);
 
-        if (mousePos.x < playerScreenPoint.x) {
+        if (mousePos.x < playerScreenPoint.x)
+        {
             mySpriteRender.flipX = true;
-        } else {
+            FacingLeft = true;
+        }
+        else
+        {
             mySpriteRender.flipX = false;
+            FacingLeft = false;
         }
     }
 }

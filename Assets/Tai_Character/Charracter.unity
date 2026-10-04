@@ -323,6 +323,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 153544517}
+  - component: {fileID: 153544518}
   m_Layer: 0
   m_Name: Active Weapon
   m_TagString: Untagged
@@ -344,8 +345,21 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 979172914}
+  - {fileID: 743634007}
   m_Father: {fileID: 63633167}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &153544518
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 153544516}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6bafe40e229713e49ae2cea7635a9e5b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ActiveWeapon
 --- !u!1 &369731015
 GameObject:
   m_ObjectHideFlags: 0
@@ -438,6 +452,37 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &743634006
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 743634007}
+  m_Layer: 0
+  m_Name: SlashSpawnPoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &743634007
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 743634006}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 153544517}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &979172913
 GameObject:
   m_ObjectHideFlags: 0
@@ -449,6 +494,7 @@ GameObject:
   - component: {fileID: 979172914}
   - component: {fileID: 979172916}
   - component: {fileID: 979172915}
+  - component: {fileID: 979172917}
   m_Layer: 0
   m_Name: Sword
   m_TagString: Untagged
@@ -464,13 +510,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 979172913}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.02404994, y: 0.010379952, z: -0.9178202, w: -0.39613116}
-  m_LocalPosition: {x: 0.3199999, y: 0.87, z: 0}
+  m_LocalRotation: {x: -0, y: 0, z: -0.7200667, w: -0.6939049}
+  m_LocalPosition: {x: 0.53, y: 0.7, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 153544517}
-  m_LocalEulerAnglesHint: {x: 0, y: -3.002, z: 493.31}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 452.12}
 --- !u!95 &979172915
 Animator:
   serializedVersion: 7
@@ -552,6 +598,20 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
+--- !u!114 &979172917
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 979172913}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0dc4e3ec060d2ec46ab1d14c951f572a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Sword
+  slashAnimPrefab: {fileID: 783612155331010834, guid: ecdeb2414aed223438e36fac220d4a55, type: 3}
+  slashAnimSpawnPoint: {fileID: 743634007}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
