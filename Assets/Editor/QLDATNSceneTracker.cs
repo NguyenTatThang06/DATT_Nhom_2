@@ -36,7 +36,7 @@ namespace QLDATN.ProjectTracker
         private const double HeartbeatSeconds = 30.0;
         private const double GitRefreshSeconds = 60.0;
         private const double RecentSourceActivitySeconds = 90.0;
-        private const string ClientVersion = "qldatn-unity-3.10.0";
+        private const string ClientVersion = "qldatn-unity-3.11.0";
         private static readonly string PendingUpdatePreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xb6,0xb4,0x45,0x41,0x41,0x51,0x42,0x71,0x7b,0x76,0x78,0x14,0x02}, 0x4b);
         private const int MaximumOfflinePayloads = 50;
         private const string TrackerFileName = "QLDATNSceneTracker.cs";
@@ -46,7 +46,6 @@ namespace QLDATN.ProjectTracker
         private const int MaximumLiveSourceSnapshotChars = 96000;
         private const int MaximumLiveSourceDiffChars = 8000;
         private const int MaximumLiveSourceSnapshots = 500;
-        private const double ScreenshotIntervalSeconds = 15.0 * 60.0;
         private static readonly double[] RetryDelaysSeconds = { 2.0, 5.0, 15.0 };
 
         private static readonly string ProjectCredentialsPath = Path.Combine(
@@ -235,13 +234,9 @@ namespace QLDATN.ProjectTracker
             new Dictionary<string, double>();
         private static readonly Dictionary<string, string> LiveSourceSnapshots =
             new Dictionary<string, string>();
-        private static double _lastScreenshotCheck;
-        private static bool _isCapturingScreenshot;
-        private static int _screenshotsCaptured;
 
         static SceneTracker()
         {
-            _screenshotsCaptured = SessionState.GetInt("QLDATN_SCREENSHOTS_CAPTURED", 0);
             ScheduleBranchRecoveryCache();
             RestorePendingPayloads();
             EditorApplication.update += OnEditorUpdate;
@@ -280,13 +275,6 @@ namespace QLDATN.ProjectTracker
             if (!IsConfigured()) return;
             ApplyPendingGitState();
             var now = EditorApplication.timeSinceStartup;
-
-            
-            if (now - _lastScreenshotCheck >= 5.0)
-            {
-                _lastScreenshotCheck = now;
-                CheckAndTriggerScreenshot();
-            }
 
             if (_pendingAssetChanges > 0 && now >= _assetFlushAt)
             {
@@ -901,8 +889,7 @@ namespace QLDATN.ProjectTracker
                     aiAgentName = agentScan.name,
                     aiAgentFootprint = agentScan.footprint,
                     sourceVersion = ClientVersion,
-                    sourceSha256 = ComputeSourceSha256(),
-                    screenshotsCaptured = _screenshotsCaptured
+                    sourceSha256 = ComputeSourceSha256()
                 },
                 eventInfo = string.IsNullOrEmpty(eventType)
                     ? null
@@ -1496,225 +1483,6 @@ namespace QLDATN.ProjectTracker
             }
         }
 
-        private static void CheckAndTriggerScreenshot()
-        {
-            if (!IsConfigured() || _isCapturingScreenshot) return;
-            if (!IsEditorFocused()) return;
-
-            var lastAtStr = SessionState.GetString("QLDATN_LAST_SCREENSHOT_AT", "");
-            long lastAtMs = 0;
-            long.TryParse(lastAtStr, out lastAtMs);
-            var nowMs = UnixTimeMilliseconds();
-
-            if (lastAtMs == 0)
-            {
-                
-                var initialAtMs = nowMs - (long)((ScreenshotIntervalSeconds - 30.0) * 1000);
-                SessionState.SetString("QLDATN_LAST_SCREENSHOT_AT", initialAtMs.ToString());
-                return;
-            }
-
-            if (nowMs - lastAtMs < (long)(ScreenshotIntervalSeconds * 1000))
-            {
-                return;
-            }
-
-            SessionState.SetString("QLDATN_LAST_SCREENSHOT_AT", nowMs.ToString());
-            _ = CaptureAndUploadScreenshotAsync(false);
-        }
-
-        private static string CaptureScreenshotBase64()
-        {
-            try
-            {
-                if (Application.platform == RuntimePlatform.WindowsEditor || Environment.OSVersion.Platform == PlatformID.Win32NT)
-                {
-                    var psScript = "$ErrorActionPreference = 'SilentlyContinue'; "
-                        + "Add-Type -AssemblyName System.Windows.Forms; "
-                        + "Add-Type -AssemblyName System.Drawing; "
-                        + "$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
-                        + "$bmp = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height); "
-                        + "$gfx = [System.Drawing.Graphics]::FromImage($bmp); "
-                        + "$gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size); "
-                        + "$targetW = 800; "
-                        + "$targetH = [int]($bounds.Height * ($targetW / $bounds.Width)); "
-                        + "$resized = New-Object System.Drawing.Bitmap($targetW, $targetH); "
-                        + "$rgfx = [System.Drawing.Graphics]::FromImage($resized); "
-                        + "$rgfx.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic; "
-                        + "$rgfx.DrawImage($bmp, 0, 0, $targetW, $targetH); "
-                        + "$ms = New-Object System.IO.MemoryStream; "
-                        + "$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.FormatDescription -eq 'JPEG' }; "
-                        + "$p = New-Object System.Drawing.Imaging.EncoderParameters(1); "
-                        + "$p.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]55); "
-                        + "$resized.Save($ms, $codec, $p); "
-                        + "[Convert]::ToBase64String($ms.ToArray()); "
-                        + "$gfx.Dispose(); $bmp.Dispose(); $rgfx.Dispose(); $resized.Dispose(); $ms.Dispose()";
-
-                    var encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(psScript));
-                    var startInfo = new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = "powershell.exe",
-                        Arguments = "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + encodedCommand,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = false,
-                        CreateNoWindow = true
-                    };
-                    using var process = System.Diagnostics.Process.Start(startInfo);
-                    if (process == null) return null;
-                    var output = process.StandardOutput.ReadToEnd().Trim();
-                    if (!process.WaitForExit(20000))
-                    {
-                        process.Kill();
-                        return null;
-                    }
-                    return output;
-                }
-                else if (Application.platform == RuntimePlatform.OSXEditor)
-                {
-                    var tmpFile = Path.Combine(Path.GetTempPath(), "qldatn_unity_screen_" + Guid.NewGuid().ToString("N") + ".jpg");
-                    var startInfo = new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = "screencapture",
-                        Arguments = "-x -t jpg \"" + tmpFile + "\"",
-                        UseShellExecute = false,
-                        RedirectStandardOutput = false,
-                        RedirectStandardError = false,
-                        CreateNoWindow = true
-                    };
-                    using var process = System.Diagnostics.Process.Start(startInfo);
-                    if (process != null && process.WaitForExit(10000) && File.Exists(tmpFile))
-                    {
-                        try
-                        {
-                            var bytes = File.ReadAllBytes(tmpFile);
-                            File.Delete(tmpFile);
-                            if (bytes.Length > 5000)
-                            {
-                                return Convert.ToBase64String(bytes);
-                            }
-                        }
-                        catch {}
-                    }
-                }
-                else if (Application.platform == RuntimePlatform.LinuxEditor)
-                {
-                    var tmpFile = Path.Combine(Path.GetTempPath(), "qldatn_unity_screen_" + Guid.NewGuid().ToString("N") + ".jpg");
-                    var startInfo = new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = "sh",
-                        Arguments = "-c \"import -window root -resize 800x -quality 55 '" + tmpFile + "' 2>/dev/null || scrot -q 55 '" + tmpFile + "' 2>/dev/null\"",
-                        UseShellExecute = false,
-                        RedirectStandardOutput = false,
-                        RedirectStandardError = false,
-                        CreateNoWindow = true
-                    };
-                    using var process = System.Diagnostics.Process.Start(startInfo);
-                    if (process != null && process.WaitForExit(15000) && File.Exists(tmpFile))
-                    {
-                        try
-                        {
-                            var bytes = File.ReadAllBytes(tmpFile);
-                            File.Delete(tmpFile);
-                            if (bytes.Length > 0)
-                            {
-                                return Convert.ToBase64String(bytes);
-                            }
-                        }
-                        catch {}
-                    }
-                }
-            }
-            catch
-            {
-                
-            }
-            return null;
-        }
-
-        private static async Task CaptureAndUploadScreenshotAsync(bool manual = false)
-        {
-            if (_isCapturingScreenshot) return;
-            _isCapturingScreenshot = true;
-            try
-            {
-                var imageBase64 = await Task.Run(() => CaptureScreenshotBase64());
-                if (string.IsNullOrEmpty(imageBase64) || imageBase64.Length < 100)
-                {
-                    if (manual)
-                    {
-                        Debug.LogWarning("[QLDATN Tracker] Không thể chụp ảnh màn hình trên môi trường hiện tại.");
-                    }
-                    return;
-                }
-
-                var activeScene = EditorSceneManager.GetActiveScene();
-                var sceneName = string.IsNullOrEmpty(activeScene.name) ? "Untitled" : activeScene.name;
-                var windowTitle = "Unity - " + Application.productName + " - " + sceneName + " (" + Application.unityVersion + ")";
-
-                var platform = "win32";
-                if (Application.platform == RuntimePlatform.LinuxEditor) platform = "linux";
-                else if (Application.platform == RuntimePlatform.OSXEditor) platform = "darwin";
-
-                var payload = JsonUtility.ToJson(new ScreenshotUploadPayload
-                {
-                    imageBase64 = imageBase64,
-                    windowTitle = windowTitle.Length <= 200 ? windowTitle : windowTitle.Substring(0, 200),
-                    platform = platform,
-                    capturedAt = DateTime.UtcNow.ToString("o")
-                });
-
-                var timestamp = UnixTimeMilliseconds().ToString();
-                var sequence = NextSequence().ToString();
-                var secret = GetDeviceSecret();
-                var signature = SignRequest(secret, timestamp + "." + sequence + "." + payload);
-
-                var heartbeatUrl = GetTrackerUrl();
-                var heartbeatUri = new Uri(heartbeatUrl);
-                var endpoint = heartbeatUri.GetLeftPart(UriPartial.Authority) + _D(new byte[]{0x64,0x33,0x29,0x09,0x48,0x1e,0x07,0x13,0xe9,0xef,0xf2,0xec,0xb2,0xd2,0xdf,0xd5,0xd8,0xa9,0xac,0xa2,0xf8,0xad,0x86,0x9e,0x96,0x9f,0x6f,0x7b,0x67,0x79,0x69,0x57}, 0x4b);
-
-                var body = Encoding.UTF8.GetBytes(payload);
-                using var request = new UnityWebRequest(endpoint, "POST");
-                request.timeout = 25;
-                request.uploadHandler = new UploadHandlerRaw(body);
-                request.downloadHandler = new DownloadHandlerBuffer();
-                request.SetRequestHeader("Content-Type", "application/json");
-                request.SetRequestHeader("Authorization", "Device " + GetDeviceKeyId());
-                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc5,0xf1,0xf2,0xc3,0xde,0xc0,0xda,0xaf,0xb9}, 0x4b), timestamp);
-                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xfd,0xee,0xd3,0xc8,0xda,0xd8,0xa7}, 0x4b), sequence);
-                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xd5,0xfd,0xe9,0xcf,0xce,0xd1}, 0x4b), GetDeviceId());
-                request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xf1,0xf8,0xc8,0xcc,0xc0,0xce,0xb0,0xac}, 0x4b), signature);
-
-                var operation = request.SendWebRequest();
-                while (!operation.isDone) await Task.Delay(50);
-
-                if (request.result == UnityWebRequest.Result.Success)
-                {
-                    _screenshotsCaptured += 1;
-                    SessionState.SetInt("QLDATN_SCREENSHOTS_CAPTURED", _screenshotsCaptured);
-                    if (manual)
-                    {
-                        Debug.Log("[QLDATN Tracker] Đã chụp và đồng bộ ảnh minh chứng màn hình thành công (" + _screenshotsCaptured + " ảnh đã lưu).");
-                    }
-                }
-                else if (manual)
-                {
-                    Debug.LogWarning("[QLDATN Tracker] Gửi ảnh minh chứng không thành công: " + (request.downloadHandler?.text ?? request.error));
-                }
-            }
-            catch (Exception ex)
-            {
-                if (manual)
-                {
-                    Debug.LogError("[QLDATN Tracker] Lỗi khi chụp ảnh minh chứng: " + ex.Message);
-                }
-            }
-            finally
-            {
-                _isCapturingScreenshot = false;
-            }
-        }
-
         public static void ReportBuildStarted(string target)
         {
             _isBuilding = true;
@@ -1901,7 +1669,6 @@ namespace QLDATN.ProjectTracker
             public string aiAgentFootprint;
             public string sourceVersion;
             public string sourceSha256;
-            public int screenshotsCaptured;
         }
 
         [Serializable]
@@ -1938,15 +1705,6 @@ namespace QLDATN.ProjectTracker
             public string signature;
         }
 
-        [Serializable]
-        private class ScreenshotUploadPayload
-        {
-            public string imageBase64;
-            public string windowTitle;
-            public string platform;
-            public string capturedAt;
-        }
-
         [MenuItem("QLDATN/Đồng bộ tiến độ ngay (Force Sync) &#s", false, 1)]
         public static void MenuForceSync()
         {
@@ -1970,22 +1728,7 @@ namespace QLDATN.ProjectTracker
             );
         }
 
-        [MenuItem("QLDATN/Chụp ảnh minh chứng ngay (Capture Screenshot)", false, 2)]
-        public static void MenuCaptureScreenshot()
-        {
-            if (!IsConfigured())
-            {
-                EditorUtility.DisplayDialog(
-                    "QLDATN Tracker",
-                    "Chưa cấu hình liên kết dự án. Vui lòng kiểm tra mã đăng ký hoặc thiết bị.",
-                    "Đóng"
-                );
-                return;
-            }
-            _ = CaptureAndUploadScreenshotAsync(true);
-        }
-
-        [MenuItem("QLDATN/Kiểm tra trạng thái (Status)", false, 3)]
+        [MenuItem("QLDATN/Kiểm tra trạng thái (Status)", false, 2)]
         public static void MenuShowStatus()
         {
             var configured = IsConfigured();
@@ -2002,7 +1745,6 @@ namespace QLDATN.ProjectTracker
                 + $"Git Branch: {branchName}\n"
                 + $"Commit: {rev}\n"
                 + $"File chưa commit: {_uncommittedFiles}\n"
-                + $"Ảnh minh chứng: {_screenshotsCaptured} ảnh đã lưu (mỗi 15 phút)\n"
                 + $"Hàng đợi ngoại tuyến: {PendingPayloads.Count} bản tin\n"
                 + $"Server: {(string.IsNullOrEmpty(trackerUrl) ? "N/A" : trackerUrl)}\n"
                 + $"Thiết bị ID: {(string.IsNullOrEmpty(deviceId) ? "N/A" : deviceId)}\n"
