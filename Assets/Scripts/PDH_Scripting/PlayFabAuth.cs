@@ -3,6 +3,7 @@ using PlayFab;
 using PlayFab.ClientModels;
 using TMPro;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 public class PlayFabAuth : MonoBehaviour
 {
@@ -148,6 +149,11 @@ public class PlayFabAuth : MonoBehaviour
     {
         optionPanel.SetActive(true);
         clickText.SetActive(false);    
+    }
+
+    public void ToGame()
+    {
+        SceneManager.LoadScene("LoadingScene");
     }
 
     public void OpenPanel(string panelName)
