@@ -36,7 +36,7 @@ namespace QLDATN.ProjectTracker
         private const double HeartbeatSeconds = 30.0;
         private const double GitRefreshSeconds = 60.0;
         private const double RecentSourceActivitySeconds = 90.0;
-        private const string ClientVersion = "qldatn-unity-3.11.0";
+        private const string ClientVersion = "qldatn-unity-3.12.0";
         private static readonly string PendingUpdatePreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xb6,0xb4,0x45,0x41,0x41,0x51,0x42,0x71,0x7b,0x76,0x78,0x14,0x02}, 0x4b);
         private const int MaximumOfflinePayloads = 50;
         private const string TrackerFileName = "QLDATNSceneTracker.cs";
@@ -53,6 +53,10 @@ namespace QLDATN.ProjectTracker
             "QLDATNTracker",
             "credentials.json"
         );
+        private static readonly string LocalProjectConfigPath = Path.Combine(
+            ".qldatn",
+            "tracker.json"
+        );
 
         [Serializable]
         private class ProjectCredentials
@@ -62,6 +66,32 @@ namespace QLDATN.ProjectTracker
             public string deviceKeyId;
             public string deviceId;
             public string enrollmentCode;
+            public string projectId;
+            public string projectName;
+            public string groupCode;
+            public string repositoryUrl;
+        }
+
+        [Serializable]
+        private class ProjectRegistryEntry
+        {
+            public string projectId;
+            public string groupCode;
+            public string repositoryUrl;
+            public string deviceKeyId;
+            public string deviceSecret;
+            public string heartbeatEndpoint;
+            public string workspacePath;
+            public string platform;
+            public string lastEnrolledAt;
+            public string projectName;
+            public string deviceId;
+        }
+
+        [Serializable]
+        private class GlobalProjectsRegistry
+        {
+            public List<ProjectRegistryEntry> projects = new List<ProjectRegistryEntry>();
         }
 
         private static ProjectCredentials _cachedProjectCredentials;
@@ -85,6 +115,123 @@ namespace QLDATN.ProjectTracker
             }
         }
 
+        private static string GetGlobalProjectsRegistryPath()
+        {
+            try
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (string.IsNullOrEmpty(home))
+                {
+                    home = Environment.GetEnvironmentVariable("USERPROFILE") ?? Environment.GetEnvironmentVariable("HOME");
+                }
+                if (string.IsNullOrEmpty(home)) return null;
+                return Path.Combine(home, ".qldatn", "projects.json");
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string NormalizeRepoUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return "";
+            var trimmed = url.Trim();
+            if (trimmed.StartsWith("git@", StringComparison.OrdinalIgnoreCase))
+            {
+                var colonIndex = trimmed.IndexOf(':');
+                if (colonIndex >= 0)
+                {
+                    trimmed = trimmed.Substring(4, colonIndex - 4) + "/" + trimmed.Substring(colonIndex + 1);
+                }
+            }
+            var protocolIndex = trimmed.IndexOf("://", StringComparison.Ordinal);
+            if (protocolIndex >= 0)
+            {
+                trimmed = trimmed.Substring(protocolIndex + 3);
+            }
+            var atIndex = trimmed.IndexOf('@');
+            if (atIndex >= 0 && atIndex < trimmed.IndexOf('/'))
+            {
+                trimmed = trimmed.Substring(atIndex + 1);
+            }
+            while (trimmed.EndsWith("/")) trimmed = trimmed.Substring(0, trimmed.Length - 1);
+            if (trimmed.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+            {
+                trimmed = trimmed.Substring(0, trimmed.Length - 4);
+            }
+            return trimmed.ToLowerInvariant();
+        }
+
+        private static void SyncCredentialsToLocalConfig(ProjectCredentials creds, string localConfigPath)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(localConfigPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                if (!File.Exists(localConfigPath))
+                {
+                    File.WriteAllText(localConfigPath, JsonUtility.ToJson(creds, true));
+                }
+                EnsureLocalGitIgnoreForQldatn();
+            }
+            catch {}
+        }
+
+        private static void SyncCredentialsToLibrary(ProjectCredentials creds)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(ProjectCredentialsPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                if (!File.Exists(ProjectCredentialsPath))
+                {
+                    File.WriteAllText(ProjectCredentialsPath, JsonUtility.ToJson(creds, true));
+                }
+            }
+            catch {}
+        }
+
+        private static void SaveScopedEditorPrefs(ProjectCredentials creds)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(creds.trackerUrl))
+                    EditorPrefs.SetString(GetProjectPrefKey(TrackerUrlPreference), creds.trackerUrl);
+                if (!string.IsNullOrEmpty(creds.deviceSecret))
+                    EditorPrefs.SetString(GetProjectPrefKey(DeviceSecretPreference), creds.deviceSecret);
+                if (!string.IsNullOrEmpty(creds.deviceKeyId))
+                    EditorPrefs.SetString(GetProjectPrefKey(DeviceKeyIdPreference), creds.deviceKeyId);
+                if (!string.IsNullOrEmpty(creds.deviceId))
+                    EditorPrefs.SetString(GetProjectPrefKey(DeviceIdPreference), creds.deviceId);
+            }
+            catch {}
+        }
+
+        private static void EnsureLocalGitIgnoreForQldatn()
+        {
+            try
+            {
+                var projectDirectory = Directory.GetParent(Application.dataPath)?.FullName;
+                if (string.IsNullOrEmpty(projectDirectory)) return;
+                var gitignorePath = Path.Combine(projectDirectory, ".gitignore");
+                var current = File.Exists(gitignorePath) ? File.ReadAllText(gitignorePath) : "";
+                var normalized = "\n" + current.Replace("\r\n", "\n").TrimEnd('\n') + "\n";
+                if (normalized.IndexOf("\n.qldatn/\n", StringComparison.Ordinal) < 0)
+                {
+                    var prefix = string.IsNullOrEmpty(current) || current.EndsWith("\n") || current.EndsWith("\r") ? "" : Environment.NewLine;
+                    File.AppendAllText(gitignorePath, prefix + ".qldatn/" + Environment.NewLine);
+                }
+            }
+            catch {}
+        }
+
         private static ProjectCredentials LoadProjectCredentials()
         {
             if (_cachedProjectCredentials != null
@@ -94,6 +241,28 @@ namespace QLDATN.ProjectTracker
                 return _cachedProjectCredentials;
             }
 
+            var projectDirectory = Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
+            var localConfigPath = Path.Combine(projectDirectory, LocalProjectConfigPath);
+
+            
+            try
+            {
+                if (File.Exists(localConfigPath))
+                {
+                    var json = File.ReadAllText(localConfigPath);
+                    var creds = JsonUtility.FromJson<ProjectCredentials>(json);
+                    if (creds != null && !string.IsNullOrEmpty(creds.deviceKeyId) && !string.IsNullOrEmpty(creds.deviceSecret))
+                    {
+                        _cachedProjectCredentials = creds;
+                        SyncCredentialsToLibrary(creds);
+                        SaveScopedEditorPrefs(creds);
+                        return creds;
+                    }
+                }
+            }
+            catch {}
+
+            
             try
             {
                 if (File.Exists(ProjectCredentialsPath))
@@ -103,12 +272,15 @@ namespace QLDATN.ProjectTracker
                     if (creds != null && !string.IsNullOrEmpty(creds.deviceKeyId) && !string.IsNullOrEmpty(creds.deviceSecret))
                     {
                         _cachedProjectCredentials = creds;
+                        SyncCredentialsToLocalConfig(creds, localConfigPath);
+                        SaveScopedEditorPrefs(creds);
                         return creds;
                     }
                 }
             }
             catch {}
 
+            
             var scopedKey = GetProjectPrefKey(DeviceKeyIdPreference);
             if (!string.IsNullOrEmpty(EditorPrefs.GetString(scopedKey)))
             {
@@ -120,75 +292,115 @@ namespace QLDATN.ProjectTracker
                     deviceId = EditorPrefs.GetString(GetProjectPrefKey(DeviceIdPreference)),
                     enrollmentCode = EditorPrefs.GetString(GetProjectPrefKey(EnrollmentCodePreference))
                 };
-            }
-            else if (!string.IsNullOrEmpty(EditorPrefs.GetString(DeviceKeyIdPreference)))
-            {
-                _cachedProjectCredentials = new ProjectCredentials
-                {
-                    trackerUrl = EditorPrefs.GetString(TrackerUrlPreference),
-                    deviceSecret = EditorPrefs.GetString(DeviceSecretPreference),
-                    deviceKeyId = EditorPrefs.GetString(DeviceKeyIdPreference),
-                    deviceId = EditorPrefs.GetString(DeviceIdPreference),
-                    enrollmentCode = EditorPrefs.GetString(EnrollmentCodePreference)
-                };
-            }
-
-            if (_cachedProjectCredentials != null)
-            {
-                try
-                {
-                    var dir = Path.GetDirectoryName(ProjectCredentialsPath);
-                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-                    {
-                        Directory.CreateDirectory(dir);
-                    }
-                    if (!File.Exists(ProjectCredentialsPath))
-                    {
-                        File.WriteAllText(ProjectCredentialsPath, JsonUtility.ToJson(_cachedProjectCredentials, true));
-                    }
-                }
-                catch {}
+                SyncCredentialsToLocalConfig(_cachedProjectCredentials, localConfigPath);
+                SyncCredentialsToLibrary(_cachedProjectCredentials);
                 return _cachedProjectCredentials;
             }
 
+            
+            try
+            {
+                var registryPath = GetGlobalProjectsRegistryPath();
+                if (!string.IsNullOrEmpty(registryPath) && File.Exists(registryPath))
+                {
+                    var regJson = File.ReadAllText(registryPath);
+                    var reg = JsonUtility.FromJson<GlobalProjectsRegistry>(regJson);
+                    if (reg != null && reg.projects != null && reg.projects.Count > 0)
+                    {
+                        ProjectRegistryEntry matched = null;
+                        foreach (var entry in reg.projects)
+                        {
+                            if (!string.IsNullOrEmpty(entry.workspacePath)
+                                && string.Equals(Path.GetFullPath(entry.workspacePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                                                Path.GetFullPath(projectDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                                                StringComparison.OrdinalIgnoreCase))
+                            {
+                                matched = entry;
+                                break;
+                            }
+                        }
+
+                        if (matched == null)
+                        {
+                            var remoteUrl = RunGit(projectDirectory, "config --get remote.origin.url", 500);
+                            var normalizedRemote = NormalizeRepoUrl(remoteUrl);
+                            if (!string.IsNullOrEmpty(normalizedRemote))
+                            {
+                                foreach (var entry in reg.projects)
+                                {
+                                    if (!string.IsNullOrEmpty(entry.repositoryUrl)
+                                        && NormalizeRepoUrl(entry.repositoryUrl) == normalizedRemote)
+                                    {
+                                        matched = entry;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+
+                        if (matched != null && !string.IsNullOrEmpty(matched.deviceKeyId) && !string.IsNullOrEmpty(matched.deviceSecret))
+                        {
+                            _cachedProjectCredentials = new ProjectCredentials
+                            {
+                                trackerUrl = matched.heartbeatEndpoint,
+                                deviceSecret = matched.deviceSecret,
+                                deviceKeyId = matched.deviceKeyId,
+                                deviceId = !string.IsNullOrEmpty(matched.deviceId) ? matched.deviceId : GetDeviceId(),
+                                enrollmentCode = "",
+                                projectId = matched.projectId,
+                                projectName = matched.projectName,
+                                groupCode = matched.groupCode,
+                                repositoryUrl = matched.repositoryUrl
+                            };
+                            SyncCredentialsToLocalConfig(_cachedProjectCredentials, localConfigPath);
+                            SyncCredentialsToLibrary(_cachedProjectCredentials);
+                            SaveScopedEditorPrefs(_cachedProjectCredentials);
+                            return _cachedProjectCredentials;
+                        }
+                    }
+                }
+            }
+            catch {}
+
+            
             return null;
         }
 
         private static string GetTrackerUrl()
         {
-            return LoadProjectCredentials()?.trackerUrl ?? EditorPrefs.GetString(TrackerUrlPreference);
+            return LoadProjectCredentials()?.trackerUrl ?? "";
         }
 
         private static string GetDeviceSecret()
         {
-            return LoadProjectCredentials()?.deviceSecret ?? EditorPrefs.GetString(DeviceSecretPreference);
+            return LoadProjectCredentials()?.deviceSecret ?? "";
         }
 
         private static string GetDeviceKeyId()
         {
-            return LoadProjectCredentials()?.deviceKeyId ?? EditorPrefs.GetString(DeviceKeyIdPreference);
+            return LoadProjectCredentials()?.deviceKeyId ?? "";
         }
 
         private static string GetDeviceId()
         {
-            return LoadProjectCredentials()?.deviceId ?? EditorPrefs.GetString(DeviceIdPreference);
+            var creds = LoadProjectCredentials();
+            if (creds != null && !string.IsNullOrEmpty(creds.deviceId)) return creds.deviceId;
+            var stored = EditorPrefs.GetString(DeviceIdPreference);
+            if (!string.IsNullOrEmpty(stored)) return stored;
+            var created = Guid.NewGuid().ToString("N");
+            EditorPrefs.SetString(DeviceIdPreference, created);
+            return created;
         }
 
         private static string GetPendingUpdateVersion()
         {
             var key = GetProjectPrefKey(PendingUpdatePreference);
-            var version = EditorPrefs.GetString(key);
-            if (string.IsNullOrEmpty(version))
-            {
-                version = EditorPrefs.GetString(PendingUpdatePreference);
-            }
-            return version;
+            return EditorPrefs.GetString(key);
         }
 
         private static void SetPendingUpdateVersion(string version)
         {
             EditorPrefs.SetString(GetProjectPrefKey(PendingUpdatePreference), version);
-            EditorPrefs.SetString(PendingUpdatePreference, version);
         }
 
         private static void DeletePendingUpdateVersion()
@@ -1732,6 +1944,7 @@ namespace QLDATN.ProjectTracker
         public static void MenuShowStatus()
         {
             var configured = IsConfigured();
+            var creds = LoadProjectCredentials();
             var sceneName = string.IsNullOrEmpty(_scene) ? "Chưa mở Scene" : _scene;
             var branchName = string.IsNullOrEmpty(_branch) ? "N/A" : _branch;
             var rev = string.IsNullOrEmpty(_revision)
@@ -1739,8 +1952,12 @@ namespace QLDATN.ProjectTracker
                 : (_revision.Length > 8 ? _revision.Substring(0, 8) : _revision);
             var trackerUrl = GetTrackerUrl();
             var deviceId = GetDeviceId();
+            var projectInfo = (creds != null && !string.IsNullOrEmpty(creds.projectName))
+                ? $"{creds.projectName} ({creds.groupCode ?? "N/A"})"
+                : (configured ? "Đã liên kết" : "Chưa liên kết");
 
             var message = $"Trạng thái: {(configured ? "Đã liên kết" : "Chưa liên kết")}\n"
+                + $"Dự án: {projectInfo}\n"
                 + $"Scene hiện tại: {sceneName}\n"
                 + $"Git Branch: {branchName}\n"
                 + $"Commit: {rev}\n"
@@ -1765,6 +1982,78 @@ namespace QLDATN.ProjectTracker
             {
                 MenuOpenDashboard();
             }
+        }
+
+        [MenuItem("QLDATN/Hủy liên kết dự án này (Unlink)", false, 3)]
+        public static void MenuUnlinkProject()
+        {
+            if (!IsConfigured())
+            {
+                EditorUtility.DisplayDialog(
+                    "QLDATN Tracker",
+                    "Dự án này chưa được liên kết với máy chủ QLDATN.",
+                    "Đóng"
+                );
+                return;
+            }
+
+            var confirm = EditorUtility.DisplayDialog(
+                "Xác nhận hủy liên kết QLDATN Tracker",
+                "Bạn có chắc muốn hủy liên kết dự án Unity này khỏi hệ thống QLDATN Tracker không?\n\nSau khi hủy, các thao tác trong dự án này sẽ không còn được ghi nhận lên máy chủ cho đến khi liên kết lại.",
+                "Hủy liên kết",
+                "Không"
+            );
+            if (!confirm) return;
+
+            UnlinkCurrentProject();
+            EditorUtility.DisplayDialog(
+                "QLDATN Tracker",
+                "Đã hủy liên kết dự án thành công. Dự án hiện ở trạng thái Chưa liên kết.",
+                "Đóng"
+            );
+        }
+
+        private static void UnlinkCurrentProject()
+        {
+            try
+            {
+                var creds = LoadProjectCredentials();
+                var projectId = creds?.projectId;
+                _cachedProjectCredentials = null;
+
+                var projectDirectory = Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
+                var localConfigPath = Path.Combine(projectDirectory, LocalProjectConfigPath);
+                if (File.Exists(localConfigPath)) File.Delete(localConfigPath);
+
+                if (File.Exists(ProjectCredentialsPath)) File.Delete(ProjectCredentialsPath);
+
+                EditorPrefs.DeleteKey(GetProjectPrefKey(TrackerUrlPreference));
+                EditorPrefs.DeleteKey(GetProjectPrefKey(DeviceSecretPreference));
+                EditorPrefs.DeleteKey(GetProjectPrefKey(DeviceKeyIdPreference));
+                EditorPrefs.DeleteKey(GetProjectPrefKey(DeviceIdPreference));
+                EditorPrefs.DeleteKey(GetProjectPrefKey(EnrollmentCodePreference));
+                EditorPrefs.DeleteKey(GetProjectPrefKey(PendingUpdatePreference));
+                EditorPrefs.DeleteKey(PendingUpdatePreference);
+
+                var registryPath = GetGlobalProjectsRegistryPath();
+                if (!string.IsNullOrEmpty(registryPath) && File.Exists(registryPath))
+                {
+                    var regJson = File.ReadAllText(registryPath);
+                    var reg = JsonUtility.FromJson<GlobalProjectsRegistry>(regJson);
+                    if (reg != null && reg.projects != null)
+                    {
+                        reg.projects.RemoveAll(p =>
+                            (!string.IsNullOrEmpty(projectId) && p.projectId == projectId)
+                            || (!string.IsNullOrEmpty(p.workspacePath) && string.Equals(Path.GetFullPath(p.workspacePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Path.GetFullPath(projectDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                        );
+                        File.WriteAllText(registryPath, JsonUtility.ToJson(reg, true));
+                    }
+                }
+
+                PendingPayloads.Clear();
+                DeleteSessionId();
+            }
+            catch {}
         }
 
         [MenuItem("QLDATN/Mở trang quản lý dự án (Open Dashboard)", false, 4)]
