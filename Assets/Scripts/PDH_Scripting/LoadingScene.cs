@@ -6,6 +6,8 @@ using System.Collections;
 
 public class LoadingScene : MonoBehaviour
 {
+    public static string nextScene;
+
     [SerializeField] private Slider loadingBar;
     [SerializeField] private TMP_Text loadingText;
 
@@ -16,7 +18,7 @@ public class LoadingScene : MonoBehaviour
 
     private IEnumerator LoadScene()
     {
-        AsyncOperation operation = SceneManager.LoadSceneAsync("SampleScene");
+        AsyncOperation operation = SceneManager.LoadSceneAsync(nextScene);
 
         operation.allowSceneActivation = false;
 
