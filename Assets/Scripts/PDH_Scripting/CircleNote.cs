@@ -8,7 +8,10 @@ public class CircleNote : MonoBehaviour
 
     [SerializeField] private float moveTime = 2f;
     [SerializeField] private float glowTime = 1f;
-    [SerializeField] private TMP_Text pointsText;
+    [SerializeField] private float goodStart = 0.9f;
+
+    [SerializeField] private ObjectManager objectManager;
+   
     private Vector3 glowStartScale;
 
     [SerializeField] private Image glowImage;
@@ -24,6 +27,8 @@ public class CircleNote : MonoBehaviour
     private float glowTimer;
     private bool hasHit;
     private bool canHit;
+    private bool canGood;
+    private bool resultShown;
 
     private Color normalColor;
     private Color glowColor;
@@ -56,6 +61,11 @@ public class CircleNote : MonoBehaviour
         rectTransform.anchoredPosition =
             Vector2.Lerp(startPosition, targetPosition, progress);
 
+        if (progress >= goodStart && !hasHit)
+        {
+            canGood = true;
+        }
+
         if (progress >= 1f && !hasHit)
         {
             hasHit = true;
@@ -64,6 +74,7 @@ public class CircleNote : MonoBehaviour
             glowImage.transform.localScale = glowStartScale;
 
             canHit = true;
+            canGood = false;
         }
 
         if (hasHit)
@@ -86,18 +97,38 @@ public class CircleNote : MonoBehaviour
                 circleImage.color = normalColor;
 
                 canHit = false;
+
+                objectManager.NoteMiss();
+
+                gameObject.SetActive(false);
             }
         }
     }
 
     public void OnClick()
     {
-        if (!canHit)
+        if (resultShown)
             return;
 
-        pointsText.gameObject.SetActive(true);
-        pointsText.text = "+1 PTS";
-
-        gameObject.SetActive(false);
+        if (canHit)
+        {
+            resultShown = true;
+            objectManager.NoteHit();
+            gameObject.SetActive(false);
+        }
+        else if (canGood)
+        {
+            resultShown = true;
+            objectManager.NoteGood();
+            gameObject.SetActive(false);
+        }
+        else
+        {
+            resultShown = true;
+            objectManager.NoteMiss();
+            gameObject.SetActive(false);
+        }
     }
+
+    
 }
