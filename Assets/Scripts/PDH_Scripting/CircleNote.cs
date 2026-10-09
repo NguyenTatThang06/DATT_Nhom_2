@@ -8,13 +8,11 @@ public class CircleNote : MonoBehaviour
 
     [SerializeField] private float moveTime = 2f;
     [SerializeField] private float glowTime = 1f;
-    [SerializeField] private float goodStart = 0.9f;
 
     [SerializeField] private ObjectManager objectManager;
-   
-    private Vector3 glowStartScale;
-
     [SerializeField] private Image glowImage;
+
+    private Vector3 glowStartScale;
 
     private RectTransform rectTransform;
     private Image circleImage;
@@ -32,6 +30,14 @@ public class CircleNote : MonoBehaviour
 
     private Color normalColor;
     private Color glowColor;
+
+    public void Initialize(
+        RectTransform target,
+        ObjectManager manager)
+    {
+        targetCircle = target;
+        objectManager = manager;
+    }
 
     private void Start()
     {
@@ -61,9 +67,25 @@ public class CircleNote : MonoBehaviour
         rectTransform.anchoredPosition =
             Vector2.Lerp(startPosition, targetPosition, progress);
 
-        if (progress >= goodStart && !hasHit)
+        canGood = false;
+
+        if (!hasHit && progress < 1f)
         {
-            canGood = true;
+            Vector2 movingCenter =
+                RectTransformUtility.WorldToScreenPoint(
+                    null, rectTransform.position);
+
+            Vector2 targetCenter =
+                RectTransformUtility.WorldToScreenPoint(
+                    null, targetCircle.position);
+
+            float movingRadius = GetScreenRadius(rectTransform);
+            float targetRadius = GetScreenRadius(targetCircle);
+
+            float distance =
+                Vector2.Distance(movingCenter, targetCenter);
+
+            canGood = distance <= movingRadius + targetRadius;
         }
 
         if (progress >= 1f && !hasHit)
@@ -98,11 +120,30 @@ public class CircleNote : MonoBehaviour
 
                 canHit = false;
 
-                objectManager.NoteMiss();
+                if (!resultShown)
+                {
+                    resultShown = true;
+                    objectManager.NoteMiss();
+                }
 
                 gameObject.SetActive(false);
+                objectManager.NoteFinished();
             }
         }
+    }
+
+    private float GetScreenRadius(RectTransform rect)
+    {
+        Vector3[] corners = new Vector3[4];
+        rect.GetWorldCorners(corners);
+
+        Vector2 left = RectTransformUtility.WorldToScreenPoint(
+            null, corners[0]);
+
+        Vector2 right = RectTransformUtility.WorldToScreenPoint(
+            null, corners[3]);
+
+        return Vector2.Distance(left, right) / 2f;
     }
 
     public void OnClick()
@@ -110,24 +151,23 @@ public class CircleNote : MonoBehaviour
         if (resultShown)
             return;
 
+        resultShown = true;
+
         if (canHit)
         {
-            resultShown = true;
             objectManager.NoteHit();
-            gameObject.SetActive(false);
         }
         else if (canGood)
         {
-            resultShown = true;
             objectManager.NoteGood();
-            gameObject.SetActive(false);
         }
         else
         {
-            resultShown = true;
             objectManager.NoteMiss();
-            gameObject.SetActive(false);
         }
+
+        gameObject.SetActive(false);
+        objectManager.NoteFinished();
     }
 
     
