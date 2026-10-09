@@ -18,7 +18,11 @@ public class TreeInteract : MonoBehaviour
         if (other.CompareTag("Player"))
         {
             Debug.Log("PLAYER ĐÃ RA KHỎI VÙNG CHẶT CÂY");
-            chopButton.SetActive(false);
+
+            if (chopButton != null)
+            {
+                chopButton.SetActive(false);
+            }
         }
     }
 }

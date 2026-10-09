@@ -1,20 +1,24 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 using TMPro;
+using UnityEngine.UI;
 
 public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 {
     [SerializeField] private TMP_Text directionText;
+    [SerializeField] private Transform progressParent;
+    [SerializeField] private Image progressStepPrefab;
 
+    private Image[] progressSteps;
     private Vector2 startPosition;
     private float minSwipeDistance = 100f;
-
-    private string[] directions = { "↑", "→", "↓", "←" };
+    private string[] directions = { "↑", "→", "↓", "←", "↑", "→" };
     private int currentIndex = 0;
     private bool isCompleted = false;
 
     private void Start()
     {
+        CreateProgress();
         ShowCurrentDirection();
     }
 
@@ -58,6 +62,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             Debug.Log("ĐÚNG! VUỐT " + playerDirection);
 
             currentIndex++;
+            UpdateProgress();
 
             if (currentIndex >= directions.Length)
             {
@@ -77,6 +82,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             directionText.text = "SAI!";
 
             currentIndex = 0;
+            UpdateProgress();
             ShowCurrentDirection();
         }
     }
@@ -84,5 +90,32 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     private void ShowCurrentDirection()
     {
         directionText.text = directions[currentIndex];
+    }
+
+    private void CreateProgress()
+    {
+        progressSteps = new Image[directions.Length];
+
+        for (int i = 0; i < directions.Length; i++)
+        {
+            progressSteps[i] = Instantiate(progressStepPrefab, progressParent);
+        }
+
+        UpdateProgress();
+    }
+
+    private void UpdateProgress()
+    {
+        for (int i = 0; i < progressSteps.Length; i++)
+        {
+            if (i < currentIndex)
+            {
+                progressSteps[i].transform.localScale = Vector3.one * 1.2f;
+            }
+            else
+            {
+                progressSteps[i].transform.localScale = Vector3.one;
+            }
+        }
     }
 }
