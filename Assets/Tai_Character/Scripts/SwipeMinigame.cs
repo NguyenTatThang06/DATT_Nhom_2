@@ -11,6 +11,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     private string[] directions = { "↑", "→", "↓", "←" };
     private int currentIndex = 0;
+    private bool isCompleted = false;
 
     private void Start()
     {
@@ -19,11 +20,15 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public void OnPointerDown(PointerEventData eventData)
     {
+        if (isCompleted) return;
+
         startPosition = eventData.position;
     }
 
     public void OnPointerUp(PointerEventData eventData)
     {
+        if (isCompleted) return;
+
         Vector2 swipe = eventData.position - startPosition;
 
         if (swipe.magnitude < minSwipeDistance)
@@ -58,7 +63,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             {
                 Debug.Log("HOÀN THÀNH CHUỖI!");
                 directionText.text = "HOÀN THÀNH!";
-                currentIndex = 0;
+                isCompleted = true;
             }
             else
             {
