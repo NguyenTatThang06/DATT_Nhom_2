@@ -27,6 +27,12 @@ public class RhythmGameManager : MonoBehaviour
     [SerializeField] private TMP_Text comboText;
     [SerializeField] private TMP_Text messageText;
 
+    [Header("Song Progress")]
+    [Tooltip("Slider hiển thị tiến độ thời gian của bài nhạc. Min = 0, Max = 1, Direction = Left To Right.")]
+    [SerializeField] private Slider songProgressSlider;
+    [Tooltip("Không bắt buộc: Text hiển thị phần trăm bài nhạc đã phát.")]
+    [SerializeField] private TMP_Text songProgressText;
+
     [Header("Start Prompt & Countdown")]
     [Tooltip("Button phủ toàn màn hình, bấm vào để bắt đầu countdown.")]
     [SerializeField] private Button startPromptButton;
@@ -157,6 +163,16 @@ public class RhythmGameManager : MonoBehaviour
         audioSource.spatialBlend = 0f;
         audioSource.mute = false;
         audioSource.volume = Mathf.Clamp01(audioSource.volume);
+
+        if (songProgressSlider != null)
+        {
+            songProgressSlider.minValue = 0f;
+            songProgressSlider.maxValue = 1f;
+            songProgressSlider.wholeNumbers = false;
+            songProgressSlider.interactable = false;
+            songProgressSlider.SetValueWithoutNotify(0f);
+        }
+        UpdateSongProgressText(0f);
 
         leftButton.onClick.AddListener(MoveLeft);
         rightButton.onClick.AddListener(MoveRight);
@@ -324,6 +340,7 @@ public class RhythmGameManager : MonoBehaviour
         lives = MaxLives;
         nextNoteIndex = 0;
         startMessageShown = false;
+        SetSongProgress(0f);
 
         UpdatePlayerPosition(true);
         UpdateScoreUI();
@@ -498,8 +515,13 @@ public class RhythmGameManager : MonoBehaviour
         SpawnDueNotes(songTime);
         UpdateActiveNotes(songTime);
 
+        // If UpdateActiveNotes caused a loss, return before changing progress.
+        // This makes the progress bar freeze at the exact value from the last live frame.
         if (gameEnded)
             return;
+
+        if (gameStarted)
+            UpdateSongProgress(songTime);
 
         // Continue until the full audio clip ends, even after the last note.
         if (songTime >= beatmap.musicClip.length &&
@@ -609,8 +631,9 @@ public class RhythmGameManager : MonoBehaviour
                 continue;
             }
 
-            // Once collected, the long note keeps its trailing/top edge fixed. Its leading/lower
-            // edge retreats upward from the exact pickup point as the body is consumed.
+            // Once collected, keep the leading/lower edge fixed at the exact contact point
+            // on PlayerMarker. Shrinking the RectTransform height then moves only the trailing
+            // top edge toward PlayerMarker, so the hold note stays visibly attached until empty.
             if (note.isCollected)
             {
                 // A long note must be held in its original lane until fully consumed.
@@ -651,11 +674,10 @@ public class RhythmGameManager : MonoBehaviour
 
                 float remainingHeight = note.collectionStartHeight * remainingProgress;
 
-                // Hold-note behaviour: keep the leading/lower edge attached to the
-                // exact PlayerMarker contact point. The trailing/upper edge moves down
-                // toward that point as the bar is consumed. This makes the long note
-                // remain visually connected to the player throughout the hold instead
-                // of shrinking away from the player immediately after pickup.
+                // Long-note RectTransform uses pivot (0.5, 0), so anchoredPosition.y
+                // is its lower/leading edge. Freeze that edge at the actual pickup point
+                // and shrink the height. This keeps the note touching PlayerMarker during
+                // the whole hold instead of letting the lower edge retreat into its center.
                 note.rect.anchoredPosition = new Vector2(
                     GetLaneX(note.lane),
                     note.collectionContactY
@@ -731,11 +753,15 @@ public class RhythmGameManager : MonoBehaviour
                     note.collectionEndTime = songTime + note.duration;
                     note.collectionStartHeight = note.rect.sizeDelta.y;
 
-                    // Store the exact leading/lower edge at first contact. Because the
-                    // long-note RectTransform pivot is (0.5, 0), anchoredPosition.y is
-                    // that edge. Keep it attached to the PlayerMarker while the tail
-                    // approaches and the note is consumed over its full duration.
+                    // Store the actual lower-edge contact point from the frame in which
+                    // the long-note head first touched PlayerMarker. The long-note pivot is
+                    // (0.5, 0), so anchoredPosition.y is that leading edge. Keep it fixed
+                    // during collection; do not use PlayerMarker's center or note's top edge.
                     note.collectionContactY = note.rect.anchoredPosition.y;
+                    note.rect.anchoredPosition = new Vector2(
+                        GetLaneX(note.lane),
+                        note.collectionContactY
+                    );
 
                     note.nextScoreTickTime = songTime; // First variable score tick happens on pickup.
                     note.nextEffectTime = songTime;
@@ -806,9 +832,9 @@ public class RhythmGameManager : MonoBehaviour
 
     private Vector2 GetLongNoteEffectPosition(ActiveNote note)
     {
-        // The long-note RectTransform's pivot is at its lower/leading edge. During
-        // collection, that edge stays attached to the exact PlayerMarker contact point,
-        // so repeated effect bursts originate from the player-contact point.
+        // The long-note RectTransform's pivot is at its lower edge. That edge is fixed
+        // at the original PlayerMarker contact point throughout the hold, so continuous
+        // bursts stay at the point where the player is consuming the note.
         if (note != null && note.rect != null)
         {
             return new Vector2(GetLaneX(note.lane), note.rect.anchoredPosition.y);
@@ -1014,6 +1040,35 @@ public class RhythmGameManager : MonoBehaviour
             comboText.text = $"Combo: {combo}";
     }
 
+    private void UpdateSongProgress(float songTime)
+    {
+        if (beatmap == null || beatmap.musicClip == null)
+            return;
+
+        float clipLength = beatmap.musicClip.length;
+        float progress = clipLength > 0f
+            ? Mathf.Clamp01(songTime / clipLength)
+            : 0f;
+
+        SetSongProgress(progress);
+    }
+
+    private void SetSongProgress(float progress)
+    {
+        progress = Mathf.Clamp01(progress);
+
+        if (songProgressSlider != null)
+            songProgressSlider.SetValueWithoutNotify(progress);
+
+        UpdateSongProgressText(progress);
+    }
+
+    private void UpdateSongProgressText(float progress)
+    {
+        if (songProgressText != null)
+            songProgressText.text = $"{Mathf.RoundToInt(Mathf.Clamp01(progress) * 100f)}%";
+    }
+
     private void UpdateLivesUI()
     {
         if (heartImages == null)
@@ -1056,6 +1111,7 @@ public class RhythmGameManager : MonoBehaviour
         gameEnded = true;
         gameStarted = false;
         countdownRunning = false;
+        SetSongProgress(1f);
         if (countdownText != null)
             countdownText.gameObject.SetActive(false);
         if (startPromptButton != null)
