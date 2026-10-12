@@ -1,89 +1,98 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.UI; 
+using UnityEngine.UI;
 
-public class SwipeNoteTile : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+public class SwipeNoteTile : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 {
     [Header("Cấu hình di chuyển")]
     public float fallSpeed = 600f; 
     public int laneIndex;          
-    public float interactableY = -300f; // Chống bấm sớm
     
-    [Header("Cấu hình Vuốt & Màu sắc")]
-    public float swipeDistanceThreshold = 80f; // Quãng đường vuốt (ngắn thôi cho dễ)
-    public float maxSwipeTime = 0.3f;          // Thời gian tối đa (Vuốt chậm quá không tính)
-    public Color targetColor = new Color(1f, 0.5f, 0f, 1f); // Màu khi vuốt xong (Cam)
+    [Header("Cấu hình màu sắc chuẩn")]
+    public Color normalColor = Color.white;                   // Màu trắng khi nốt đang rơi
+    public Color holdColor = new Color(0.65f, 0.15f, 0.95f, 1f); // Màu tím khi đè giữ
 
     private bool isProcessed = false;
-    private bool isValidTouch = false; 
-    private Vector2 startTouchPos;
-    private float startTouchTime; 
+    private bool isHolding = false;
+    
+    private float noteDuration; 
+    private float holdTime = 0f; 
+    private RectTransform rectTransform;
     private Image noteImage;
-    private Color originalColor; // Lưu màu gốc
+    private float initialHeight;
 
     void Awake()
     {
+        rectTransform = GetComponent<RectTransform>();
         noteImage = GetComponent<Image>();
-        if (noteImage != null) originalColor = noteImage.color;
+        
+        noteDuration = rectTransform.rect.height / fallSpeed;
+        initialHeight = rectTransform.rect.height;
+
+        // BẮT BUỘC: Khi vừa sinh ra (rơi xuống), ép nó về màu Trắng tinh khôi
+        if (noteImage != null)
+        {
+            noteImage.color = normalColor;
+            noteImage.raycastTarget = true; 
+        }
     }
 
     void Update()
     {
+        // Nốt rớt xuống đều đặn
         transform.Translate(Vector3.down * fallSpeed * Time.deltaTime);
 
+        // Rớt qua đáy màn hình mà không giữ -> Miss
         if (transform.localPosition.y < -600f && !isProcessed)
         {
             isProcessed = true;
             Destroy(gameObject);
         }
-    }
 
-    public void OnPointerDown(PointerEventData eventData)
-    {
-        if (isProcessed || transform.localPosition.y > interactableY) return;
-
-        isValidTouch = true;
-        startTouchPos = eventData.position; 
-        startTouchTime = Time.time; 
-    }
-
-    public void OnDrag(PointerEventData eventData)
-    {
-        if (isProcessed || !isValidTouch) return; 
-
-        float swipeDistance = Vector2.Distance(startTouchPos, eventData.position);
-        float timeElapsed = Time.time - startTouchTime; 
-
-        // --- TRẢ LẠI MÀU CHO BRO: Vuốt tới đâu đổi màu tới đó ---
-        float progress = Mathf.Clamp01(swipeDistance / swipeDistanceThreshold);
-        if (noteImage != null)
+        // Khi đang đè giữ chuột/tay
+        if (isHolding && !isProcessed)
         {
-            noteImage.color = Color.Lerp(originalColor, targetColor, progress);
-        }
+            holdTime += Time.deltaTime;
 
-        // --- NẾU KÉO ĐỦ ĐỘ DÀI ---
-        if (swipeDistance >= swipeDistanceThreshold)
-        {
-            if (timeElapsed <= maxSwipeTime) // Vuốt nhanh 
+            float requiredHoldTime = noteDuration * 0.85f;
+            float progress = Mathf.Clamp01(holdTime / requiredHoldTime);
+
+            // Thu ngắn chiều cao nốt dần đều từ dưới lên (tạo hiệu ứng nuốt dần nốt)
+            float currentH = Mathf.Lerp(initialHeight, 0f, progress);
+            rectTransform.sizeDelta = new Vector2(rectTransform.sizeDelta.x, currentH);
+
+            // Giữ đủ thời gian -> Hoàn thành nốt, tự biến mất
+            if (progress >= 1f)
             {
                 isProcessed = true;
-                Destroy(gameObject); // Nổ nốt
-            }
-            else // Vuốt lề mề
-            {
-                isValidTouch = false; 
-                if (noteImage != null) noteImage.color = originalColor; // Trả lại màu gốc báo xịt
+                Destroy(gameObject);
             }
         }
     }
 
+    // NGƯỜI CHƠI ẤN XUỐNG
+    public void OnPointerDown(PointerEventData eventData)
+    {
+        if (isProcessed) return;
+        
+        isHolding = true; 
+        holdTime = 0f;
+
+        // Vừa bấm vào là chuyển sang MÀU TÍM ngay lập tức
+        if (noteImage != null)
+        {
+            noteImage.color = holdColor;
+        }
+    }
+
+    // NGƯỜI CHƠI NHẢ TAY SỚM
     public void OnPointerUp(PointerEventData eventData)
     {
-        // Nhấc tay sớm thì trả lại màu cũ
-        if (!isProcessed && noteImage != null && isValidTouch)
+        if (isHolding && !isProcessed)
         {
-            noteImage.color = originalColor;
-            isValidTouch = false; 
+            isHolding = false;
+            isProcessed = true;
+            Destroy(gameObject); // Thả sớm coi như hụt nốt
         }
     }
 }
