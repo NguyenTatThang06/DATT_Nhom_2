@@ -28,8 +28,10 @@ public class RhythmGameManager : MonoBehaviour
     [SerializeField] private TMP_Text messageText;
 
     [Header("Song Progress")]
-    [Tooltip("Slider hiển thị tiến độ thời gian của bài nhạc. Min = 0, Max = 1, Direction = Left To Right.")]
-    [SerializeField] private Slider songProgressSlider;
+    [Tooltip("Không bắt buộc: Image nền/rãnh của thanh tiến độ. Có thể gán ảnh trắng hoặc sprite trang trí.")]
+    [SerializeField] private Image songProgressBackgroundImage;
+    [Tooltip("Image phần màu chạy theo tiến độ. Trong code sẽ tự đặt Image Type = Filled, Method = Horizontal, Origin = Left.")]
+    [SerializeField] private Image songProgressFillImage;
     [Tooltip("Không bắt buộc: Text hiển thị phần trăm bài nhạc đã phát.")]
     [SerializeField] private TMP_Text songProgressText;
 
@@ -141,6 +143,10 @@ public class RhythmGameManager : MonoBehaviour
     private bool waitingForStartTap;
     private Coroutine countdownCoroutine;
 
+    // Runtime fallback sprite keeps the Image Fill visible even before a custom sprite is assigned.
+    // You can replace the sprite later in the Inspector without changing the progress logic.
+    private Sprite runtimeProgressFallbackSprite;
+
     private void Awake()
     {
         if (audioSource == null)
@@ -164,14 +170,7 @@ public class RhythmGameManager : MonoBehaviour
         audioSource.mute = false;
         audioSource.volume = Mathf.Clamp01(audioSource.volume);
 
-        if (songProgressSlider != null)
-        {
-            songProgressSlider.minValue = 0f;
-            songProgressSlider.maxValue = 1f;
-            songProgressSlider.wholeNumbers = false;
-            songProgressSlider.interactable = false;
-            songProgressSlider.SetValueWithoutNotify(0f);
-        }
+        InitializeSongProgressImages();
         UpdateSongProgressText(0f);
 
         leftButton.onClick.AddListener(MoveLeft);
@@ -180,6 +179,55 @@ public class RhythmGameManager : MonoBehaviour
         startPromptButton.onClick.AddListener(OnStartPromptClicked);
 
         BeginRound();
+    }
+
+    private void InitializeSongProgressImages()
+    {
+        if (songProgressBackgroundImage != null)
+            songProgressBackgroundImage.raycastTarget = false;
+
+        if (songProgressFillImage == null)
+        {
+            Debug.LogWarning(
+                "RhythmGameManager: Chưa gán Song Progress Fill Image. " +
+                "Hãy kéo component Image của SongProgressFill vào Inspector."
+            );
+            return;
+        }
+
+        // Keep the Image active; Fill Amount = 0 hides only the filled portion.
+        songProgressFillImage.gameObject.SetActive(true);
+        songProgressFillImage.enabled = true;
+        songProgressFillImage.raycastTarget = false;
+
+        // Image.Type.Filled needs a Sprite. If none is assigned yet, use a plain white
+        // runtime sprite so the bar is visible now; replace it with your artwork later.
+        if (songProgressFillImage.sprite == null)
+        {
+            Texture2D whiteTexture = Texture2D.whiteTexture;
+            runtimeProgressFallbackSprite = Sprite.Create(
+                whiteTexture,
+                new Rect(0f, 0f, whiteTexture.width, whiteTexture.height),
+                new Vector2(0.5f, 0.5f),
+                100f
+            );
+            runtimeProgressFallbackSprite.name = "Runtime_SongProgressFill_White";
+            songProgressFillImage.sprite = runtimeProgressFallbackSprite;
+        }
+
+        songProgressFillImage.type = Image.Type.Filled;
+        songProgressFillImage.fillMethod = Image.FillMethod.Horizontal;
+        songProgressFillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+        songProgressFillImage.fillClockwise = true;
+        songProgressFillImage.fillAmount = 0f;
+
+        // An alpha of zero would make the Image invisible even if Fill Amount updates.
+        Color fillColor = songProgressFillImage.color;
+        if (fillColor.a <= 0.001f)
+        {
+            fillColor.a = 1f;
+            songProgressFillImage.color = fillColor;
+        }
     }
 
     private bool ValidateReferences()
@@ -1057,8 +1105,18 @@ public class RhythmGameManager : MonoBehaviour
     {
         progress = Mathf.Clamp01(progress);
 
-        if (songProgressSlider != null)
-            songProgressSlider.SetValueWithoutNotify(progress);
+        if (songProgressFillImage != null)
+        {
+            // Reassert Filled settings in case the Image was changed in the Inspector at runtime.
+            if (songProgressFillImage.type != Image.Type.Filled)
+                songProgressFillImage.type = Image.Type.Filled;
+            if (songProgressFillImage.fillMethod != Image.FillMethod.Horizontal)
+                songProgressFillImage.fillMethod = Image.FillMethod.Horizontal;
+            if (songProgressFillImage.fillOrigin != (int)Image.OriginHorizontal.Left)
+                songProgressFillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+
+            songProgressFillImage.fillAmount = progress;
+        }
 
         UpdateSongProgressText(progress);
     }
@@ -1169,5 +1227,8 @@ public class RhythmGameManager : MonoBehaviour
 
         if (countdownCoroutine != null)
             StopCoroutine(countdownCoroutine);
+
+        if (runtimeProgressFallbackSprite != null)
+            Destroy(runtimeProgressFallbackSprite);
     }
 }
