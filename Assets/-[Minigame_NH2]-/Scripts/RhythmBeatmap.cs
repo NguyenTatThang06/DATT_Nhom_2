@@ -20,6 +20,13 @@ public class RhythmNoteData
 {
     [Min(0f)] public float hitTime = 2.5f;
     [Range(0, 3)] public int lane = 0;
+
+    [Header("Long Note")]
+    [Tooltip("Bật true để note trở thành note dài.")]
+    public bool isLongNote = false;
+
+    [Tooltip("Thời lượng long note tính bằng giây. Note thường sẽ bỏ qua giá trị này.")]
+    [Min(0.1f)] public float duration = 1.25f;
 }
 
 [System.Serializable]

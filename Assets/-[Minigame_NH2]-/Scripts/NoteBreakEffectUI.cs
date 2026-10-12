@@ -3,29 +3,33 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Creates a short burst of square UI fragments when a note is hit.
-/// Add this component to the same GameObject as RhythmGameManager,
-/// then assign a small square UI Image prefab in the Inspector.
+/// Creates square UI fragments for normal hits and repeated small bursts for long notes.
+/// Add to the same GameObject as RhythmGameManager and assign a square UI Image prefab.
 /// </summary>
 public class NoteBreakEffectUI : MonoBehaviour
 {
     [Header("Fragment Prefab")]
     [SerializeField] private RectTransform squareFragmentPrefab;
 
-    [Header("Burst Shape")]
+    [Header("Normal Note Burst")]
     [SerializeField, Range(4, 32)] private int fragmentCount = 12;
     [SerializeField] private Vector2 minFragmentSize = new Vector2(5f, 5f);
     [SerializeField] private Vector2 maxFragmentSize = new Vector2(11f, 11f);
-
-    [Header("Movement")]
-    [Tooltip("UI units per second.")]
     [SerializeField, Min(0f)] private float minBurstSpeed = 150f;
-    [Tooltip("UI units per second.")]
     [SerializeField, Min(0f)] private float maxBurstSpeed = 360f;
     [SerializeField, Min(0f)] private float gravity = 420f;
     [SerializeField, Min(0.05f)] private float fragmentLifetime = 0.42f;
     [SerializeField] private float minRotationSpeed = -720f;
     [SerializeField] private float maxRotationSpeed = 720f;
+
+    [Header("Long Note Continuous Burst")]
+    [Tooltip("Ít mảnh hơn mỗi đợt để hiệu ứng liên tục không tạo quá nhiều object.")]
+    [SerializeField, Range(1, 12)] private int longNoteFragmentCount = 4;
+    [SerializeField] private Vector2 longNoteMinFragmentSize = new Vector2(3f, 3f);
+    [SerializeField] private Vector2 longNoteMaxFragmentSize = new Vector2(7f, 7f);
+    [SerializeField, Min(0f)] private float longNoteMinBurstSpeed = 80f;
+    [SerializeField, Min(0f)] private float longNoteMaxBurstSpeed = 220f;
+    [SerializeField, Min(0.05f)] private float longNoteFragmentLifetime = 0.3f;
 
     private class Fragment
     {
@@ -40,34 +44,78 @@ public class NoteBreakEffectUI : MonoBehaviour
 
     private readonly List<Fragment> activeFragments = new List<Fragment>();
 
-    /// <summary>Call before destroying the note RectTransform.</summary>
+    /// <summary>One larger burst for a normal note.</summary>
     public void Play(RectTransform noteRect)
     {
-        if (noteRect == null || squareFragmentPrefab == null)
+        if (noteRect == null)
             return;
 
-        Transform parent = noteRect.parent;
-        if (parent == null)
+        SpawnBurst(
+            noteRect,
+            noteRect.anchoredPosition,
+            fragmentCount,
+            minFragmentSize,
+            maxFragmentSize,
+            minBurstSpeed,
+            maxBurstSpeed,
+            fragmentLifetime
+        );
+    }
+
+    /// <summary>
+    /// Small burst for a long note tick. localPosition is in the note's parent coordinates,
+    /// typically the PlayerMarker's Y coordinate in the note's lane.
+    /// </summary>
+    public void PlayLongNoteTick(RectTransform noteRect, Vector2 localPosition)
+    {
+        if (noteRect == null)
             return;
 
-        Image noteImage = noteRect.GetComponent<Image>();
-        if (noteImage == null)
-            noteImage = noteRect.GetComponentInChildren<Image>();
+        SpawnBurst(
+            noteRect,
+            localPosition,
+            longNoteFragmentCount,
+            longNoteMinFragmentSize,
+            longNoteMaxFragmentSize,
+            longNoteMinBurstSpeed,
+            longNoteMaxBurstSpeed,
+            longNoteFragmentLifetime
+        );
+    }
 
-        Color burstColor = noteImage != null ? noteImage.color : Color.white;
+    private void SpawnBurst(
+        RectTransform sourceRect,
+        Vector2 localPosition,
+        int count,
+        Vector2 minSize,
+        Vector2 maxSize,
+        float minSpeed,
+        float maxSpeed,
+        float lifetime
+    )
+    {
+        if (sourceRect == null || squareFragmentPrefab == null || sourceRect.parent == null)
+            return;
 
-        int safeCount = Mathf.Clamp(fragmentCount, 4, 32);
+        Transform parent = sourceRect.parent;
+        Image sourceImage = sourceRect.GetComponent<Image>();
+        if (sourceImage == null)
+            sourceImage = sourceRect.GetComponentInChildren<Image>();
+
+        Color burstColor = sourceImage != null ? sourceImage.color : Color.white;
+        int safeCount = Mathf.Max(1, count);
+
         for (int i = 0; i < safeCount; i++)
         {
             RectTransform piece = Instantiate(squareFragmentPrefab, parent, false);
-            piece.anchorMin = noteRect.anchorMin;
-            piece.anchorMax = noteRect.anchorMax;
+            piece.anchorMin = sourceRect.anchorMin;
+            piece.anchorMax = sourceRect.anchorMax;
             piece.pivot = new Vector2(0.5f, 0.5f);
-            piece.anchoredPosition = noteRect.anchoredPosition;
+            piece.anchoredPosition = localPosition;
             piece.localScale = Vector3.one;
             piece.sizeDelta = new Vector2(
-                Random.Range(Mathf.Min(minFragmentSize.x, maxFragmentSize.x), Mathf.Max(minFragmentSize.x, maxFragmentSize.x)),
-                Random.Range(Mathf.Min(minFragmentSize.y, maxFragmentSize.y), Mathf.Max(minFragmentSize.y, maxFragmentSize.y))
+                Random.Range(Mathf.Min(minSize.x, maxSize.x), Mathf.Max(minSize.x, maxSize.x)),
+                Random.Range(Mathf.Min(minSize.y, maxSize.y), Mathf.Max(minSize.y, maxSize.y))
             );
             piece.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
             piece.SetAsLastSibling();
@@ -84,10 +132,7 @@ public class NoteBreakEffectUI : MonoBehaviour
                 direction = Vector2.up;
             direction.Normalize();
 
-            float speed = Random.Range(
-                Mathf.Min(minBurstSpeed, maxBurstSpeed),
-                Mathf.Max(minBurstSpeed, maxBurstSpeed)
-            );
+            float speed = Random.Range(Mathf.Min(minSpeed, maxSpeed), Mathf.Max(minSpeed, maxSpeed));
 
             activeFragments.Add(new Fragment
             {
@@ -96,7 +141,7 @@ public class NoteBreakEffectUI : MonoBehaviour
                 velocity = direction * speed,
                 rotationSpeed = Random.Range(minRotationSpeed, maxRotationSpeed),
                 age = 0f,
-                lifetime = fragmentLifetime * Random.Range(0.8f, 1.2f),
+                lifetime = Mathf.Max(0.05f, lifetime) * Random.Range(0.8f, 1.2f),
                 startColor = burstColor
             });
         }
@@ -132,9 +177,9 @@ public class NoteBreakEffectUI : MonoBehaviour
 
             if (fragment.image != null)
             {
-                Color c = fragment.startColor;
-                c.a = fragment.startColor.a * (1f - fragment.age / fragment.lifetime);
-                fragment.image.color = c;
+                Color color = fragment.startColor;
+                color.a = fragment.startColor.a * (1f - fragment.age / fragment.lifetime);
+                fragment.image.color = color;
             }
         }
     }

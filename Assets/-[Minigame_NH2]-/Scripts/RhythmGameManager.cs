@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -13,7 +14,6 @@ public class RhythmGameManager : MonoBehaviour
     [Header("Audio")]
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private RhythmBeatmap beatmap;
-    [SerializeField, Min(0.1f)] private float startDelay = 1.5f;
 
     [Header("UI References")]
     [SerializeField] private RectTransform laneArea;
@@ -27,6 +27,19 @@ public class RhythmGameManager : MonoBehaviour
     [SerializeField] private TMP_Text comboText;
     [SerializeField] private TMP_Text messageText;
 
+    [Header("Start Prompt & Countdown")]
+    [Tooltip("Button phủ toàn màn hình, bấm vào để bắt đầu countdown.")]
+    [SerializeField] private Button startPromptButton;
+    [Tooltip("Text bên trong Start Prompt Button: Nhấn vào màn hình để tiếp tục.")]
+    [SerializeField] private TMP_Text startPromptText;
+    [Tooltip("Text hiển thị Ready, 3, 2, 1, GO!.")]
+    [SerializeField] private TMP_Text countdownText;
+    [SerializeField, Min(0.1f)] private float readyDuration = 0.5f;
+    [SerializeField, Min(0.1f)] private float countdownNumberDuration = 1f;
+    [SerializeField, Min(0.1f)] private float goDisplayDuration = 0.3f;
+    [Tooltip("Cho phép di chuyển làn trong lúc đếm ngược để chuẩn bị cho những note đầu tiên.")]
+    [SerializeField] private bool allowMovementDuringCountdown = true;
+
     [Header("Lives UI")]
     [Tooltip("Gán 3 Image theo thứ tự từ trái sang phải: Heart 1, Heart 2, Heart 3.")]
     [SerializeField] private Image[] heartImages = new Image[3];
@@ -34,15 +47,41 @@ public class RhythmGameManager : MonoBehaviour
     [SerializeField] private Color lostHeartColor = new Color(0.35f, 0.35f, 0.35f, 0.45f);
 
     [Header("Gameplay")]
+    [Tooltip("Thời gian tham chiếu để tính tốc độ rơi. Note sẽ bắt đầu ngoài mép trên rồi rơi vào vùng chơi.")]
     [SerializeField, Min(0.1f)] private float noteFallDuration = 1.5f;
     [SerializeField, Min(0f)] private float noteTopPadding = 80f;
+    [Tooltip("Khoảng cách phía trên mép Lane Area mà note bắt đầu rơi. Giá trị lớn hơn làm note xuất hiện sớm hơn nhưng nằm ngoài màn hình lâu hơn.")]
+    [SerializeField, Min(0f)] private float noteSpawnPaddingAboveTop = 24f;
     [SerializeField, Range(0, 3)] private int startingLane = 1;
     [SerializeField, Min(1)] private int pointsPerHit = 100;
+
+    [Header("Player Marker Movement")]
+    [Tooltip("Thời gian làm mượt khi PlayerMarker chuyển sang lane mới. Giá trị nhỏ sẽ phản hồi nhanh hơn.")]
+    [SerializeField, Min(0.01f)] private float playerMarkerSmoothTime = 0.08f;
+    [Tooltip("Tốc độ di chuyển tối đa của PlayerMarker theo đơn vị UI mỗi giây.")]
+    [SerializeField, Min(1f)] private float playerMarkerMaxSpeed = 3000f;
+
+    [Header("Player Pickup")]
+    [Tooltip("Đặt PlayerMarker cao hơn HitLine để bắt note trước khi note tới vạch. Đơn vị UI.")]
+    [SerializeField, Min(0f)] private float playerMarkerOffsetAboveHitLine = 30f;
+    [Tooltip("Nới rộng vùng bắt note quanh PlayerMarker theo pixel màn hình (X/Y). Tăng nhẹ để dễ chơi hơn.")]
+    [SerializeField] private Vector2 playerPickupPadding = new Vector2(8f, 8f);
 
     [Header("Note Hit Effect")]
     [Tooltip("Gán component NoteBreakEffectUI để tạo hiệu ứng mảnh vuông khi bắt đúng note.")]
     [SerializeField] private NoteBreakEffectUI noteBreakEffect;
 
+    [Header("Long Notes")]
+    [Tooltip("Thời lượng mặc định dùng nếu một long note không có duration hợp lệ trong JSON.")]
+    [SerializeField, Min(0.1f)] private float longNoteDefaultDuration = 1.25f;
+    [Tooltip("Cứ mỗi khoảng thời gian này, long note cộng thêm một lần điểm ngẫu nhiên.")]
+    [SerializeField, Min(0.05f)] private float longNoteScoreInterval = 0.25f;
+    [SerializeField, Min(0)] private int longNoteMinPointsPerTick = 30;
+    [SerializeField, Min(0)] private int longNoteMaxPointsPerTick = 55;
+    [Tooltip("Khoảng thời gian giữa các đợt hiệu ứng mảnh vuông khi đang ăn long note.")]
+    [SerializeField, Min(0.03f)] private float longNoteEffectInterval = 0.12f;
+    [Tooltip("Màu giúp phân biệt long note với note thường.")]
+    [SerializeField] private Color longNoteColor = new Color(0.35f, 0.9f, 1f, 1f);
     [Header("Random Lane Pattern")]
     [Tooltip("Không thay đổi hitTime trong JSON; chỉ xáo trộn làn mỗi lượt.")]
     [SerializeField, Min(1)] private int maxSameLaneInRow = 2;
@@ -57,12 +96,31 @@ public class RhythmGameManager : MonoBehaviour
         public RectTransform rect;
         public int lane;
         public float hitTime;
+        public bool isLongNote;
+        public float duration;
+        public float spawnTime;
+        public float spawnY;
+        public float fallDuration;
+        public bool isCollected;
+        public float collectionStartTime;
+        public float collectionEndTime;
+        public float collectionContactY;
+        public float collectionStartHeight;
+        public float nextScoreTickTime;
+        public float nextEffectTime;
     }
 
     private readonly List<ActiveNote> activeNotes = new List<ActiveNote>();
     private List<RhythmNoteData> orderedNotes = new List<RhythmNoteData>();
 
+    // Reused corner arrays avoid allocating new arrays every frame during overlap checks.
+    private readonly Vector3[] noteBoundsCorners = new Vector3[4];
+    private readonly Vector3[] playerBoundsCorners = new Vector3[4];
+
     private int currentLane;
+    private Vector2 playerMarkerTargetPosition;
+    private Vector2 playerMarkerVelocity;
+    private bool playerMarkerInitialized;
     private int score;
     private int combo;
     private int lives = MaxLives;
@@ -73,6 +131,9 @@ public class RhythmGameManager : MonoBehaviour
     private bool gameStarted;
     private bool gameEnded;
     private bool startMessageShown;
+    private bool countdownRunning;
+    private bool waitingForStartTap;
+    private Coroutine countdownCoroutine;
 
     private void Awake()
     {
@@ -100,6 +161,7 @@ public class RhythmGameManager : MonoBehaviour
         leftButton.onClick.AddListener(MoveLeft);
         rightButton.onClick.AddListener(MoveRight);
         restartButton.onClick.AddListener(RestartGame);
+        startPromptButton.onClick.AddListener(OnStartPromptClicked);
 
         BeginRound();
     }
@@ -143,6 +205,12 @@ public class RhythmGameManager : MonoBehaviour
                 Debug.LogError($"RhythmGameManager: Chưa gán Heart Images Element {i}.");
                 return false;
             }
+        }
+
+        if (startPromptButton == null || startPromptText == null || countdownText == null)
+        {
+            Debug.LogError("RhythmGameManager: Hãy gán Start Prompt Button, Start Prompt Text và Countdown Text.");
+            return false;
         }
 
         if (noteFallDuration <= 0f)
@@ -202,7 +270,11 @@ public class RhythmGameManager : MonoBehaviour
             loadedNotes.Add(new RhythmNoteData
             {
                 hitTime = sourceNote.hitTime,
-                lane = Mathf.Clamp(sourceNote.lane, 0, LaneCount - 1)
+                lane = Mathf.Clamp(sourceNote.lane, 0, LaneCount - 1),
+                isLongNote = sourceNote.isLongNote,
+                duration = sourceNote.duration > 0f
+                    ? sourceNote.duration
+                    : longNoteDefaultDuration
             });
         }
 
@@ -215,12 +287,22 @@ public class RhythmGameManager : MonoBehaviour
 
     private void BeginRound()
     {
+        if (countdownCoroutine != null)
+        {
+            StopCoroutine(countdownCoroutine);
+            countdownCoroutine = null;
+        }
+
         audioSource.Stop();
         ClearActiveNotes();
         audioSource.clip = beatmap.musicClip;
 
-        // Nạp lại chart ở mỗi lượt để giữ nguyên thời gian hitTime gốc,
-        // sau đó chỉ random làn. Điều này cũng tạo chuỗi mới khi chơi lại.
+        countdownRunning = false;
+        waitingForStartTap = true;
+        gameStarted = false;
+        gameEnded = false;
+
+        // Reload the original chart each round, then randomize only the lanes.
         if (!LoadNotes())
         {
             gameStarted = false;
@@ -242,22 +324,89 @@ public class RhythmGameManager : MonoBehaviour
         lives = MaxLives;
         nextNoteIndex = 0;
         startMessageShown = false;
-        gameEnded = false;
 
-        UpdatePlayerPosition();
+        UpdatePlayerPosition(true);
         UpdateScoreUI();
         UpdateLivesUI();
-        SetMovementButtonsInteractable(true);
+        SetMovementButtonsInteractable(false);
 
         if (messageText != null)
-            messageText.text = "Chuẩn bị...";
+            messageText.text = string.Empty;
 
         if (restartButton != null)
             restartButton.gameObject.SetActive(false);
 
-        songStartDspTime = AudioSettings.dspTime + Mathf.Max(0.1f, startDelay);
+        // Initial state: wait for a tap/click. No music has been scheduled yet.
+        startPromptButton.gameObject.SetActive(true);
+        startPromptButton.interactable = true;
+        startPromptText.text = "Nhấn vào màn hình để tiếp tục";
+
+        countdownText.text = string.Empty;
+        countdownText.gameObject.SetActive(false);
+    }
+
+    private void OnStartPromptClicked()
+    {
+        if (!waitingForStartTap)
+            return;
+
+        if (countdownRunning || gameStarted || gameEnded)
+            return;
+
+        waitingForStartTap = false;
+        startPromptButton.interactable = false;
+        startPromptButton.gameObject.SetActive(false);
+        countdownCoroutine = StartCoroutine(StartCountdownRoutine());
+    }
+
+    private IEnumerator StartCountdownRoutine()
+    {
+        countdownRunning = true;
+        SetMovementButtonsInteractable(allowMovementDuringCountdown);
+
+        if (countdownText != null)
+        {
+            countdownText.gameObject.SetActive(true);
+            countdownText.text = "Ready";
+        }
+
+        // Schedule the song against DSP time so the chart stays synchronized.
+        // Notes can begin falling behind the countdown when their hitTime requires a lead-in.
+        double now = AudioSettings.dspTime;
+        double readyEnd = now + readyDuration;
+        double threeEnd = readyEnd + countdownNumberDuration;
+        double twoEnd = threeEnd + countdownNumberDuration;
+        double oneEnd = twoEnd + countdownNumberDuration;
+        songStartDspTime = oneEnd + goDisplayDuration;
+
+        audioSource.Stop();
+        audioSource.time = 0f;
         audioSource.PlayScheduled(songStartDspTime);
+
+        while (AudioSettings.dspTime < readyEnd)
+            yield return null;
+
+        countdownText.text = "3";
+        while (AudioSettings.dspTime < threeEnd)
+            yield return null;
+
+        countdownText.text = "2";
+        while (AudioSettings.dspTime < twoEnd)
+            yield return null;
+
+        countdownText.text = "1";
+        while (AudioSettings.dspTime < oneEnd)
+            yield return null;
+
+        countdownText.text = "GO!";
+        while (AudioSettings.dspTime < songStartDspTime)
+            yield return null;
+
+        countdownText.gameObject.SetActive(false);
+        countdownRunning = false;
         gameStarted = true;
+        SetMovementButtonsInteractable(true);
+        countdownCoroutine = null;
     }
 
     private void RandomizeNoteLanes()
@@ -321,11 +470,14 @@ public class RhythmGameManager : MonoBehaviour
 
     private void Update()
     {
-        if (!gameStarted || gameEnded)
+        if ((!gameStarted && !countdownRunning) || gameEnded)
             return;
 
-        // Supports Unity Input System (New), including PC arrow keys.
-        if (Keyboard.current != null)
+        UpdatePlayerMarkerMovement();
+
+        // Let the player prepare the lane during countdown if that option is enabled.
+        bool canMoveNow = gameStarted || (countdownRunning && allowMovementDuringCountdown);
+        if (canMoveNow && Keyboard.current != null)
         {
             if (Keyboard.current.leftArrowKey.wasPressedThisFrame)
                 MoveLeft();
@@ -363,30 +515,86 @@ public class RhythmGameManager : MonoBehaviour
         while (nextNoteIndex < orderedNotes.Count)
         {
             RhythmNoteData data = orderedNotes[nextNoteIndex];
-            float spawnTime = data.hitTime - noteFallDuration;
+            int lane = Mathf.Clamp(data.lane, 0, LaneCount - 1);
+            bool isLongNote = data.isLongNote;
+            float duration = Mathf.Max(0.1f, data.duration > 0f
+                ? data.duration
+                : longNoteDefaultDuration);
+
+            // Keep the same visual fall speed as the previous setup, but calculate
+            // each note's spawn point above the playfield and its true travel time.
+            float fallSpeed = GetNoteFallSpeed();
+            float laneTopY = laneArea.rect.height * 0.5f;
+
+            // Compute the spawn schedule before instantiating, so the first not-yet-due
+            // note does not create/destroy a temporary GameObject every frame.
+            float normalNoteHalfHeight = notePrefab.rect.height * 0.5f;
+            float spawnY = isLongNote
+                ? laneTopY + noteSpawnPaddingAboveTop
+                : laneTopY + noteSpawnPaddingAboveTop + normalNoteHalfHeight;
+
+            float travelDistance = Mathf.Max(0.1f, spawnY - hitLine.anchoredPosition.y);
+            float travelDuration = travelDistance / fallSpeed;
+            float spawnTime = data.hitTime - travelDuration;
 
             if (songTime < spawnTime)
                 break;
 
-            int lane = Mathf.Clamp(data.lane, 0, LaneCount - 1);
             RectTransform noteRect = Instantiate(notePrefab, laneArea, false);
-
             noteRect.anchorMin = new Vector2(0.5f, 0.5f);
             noteRect.anchorMax = new Vector2(0.5f, 0.5f);
-            noteRect.pivot = new Vector2(0.5f, 0.5f);
+            noteRect.pivot = isLongNote
+                ? new Vector2(0.5f, 0f)  // Long-note head is the lower/leading edge.
+                : new Vector2(0.5f, 0.5f);
             noteRect.localScale = Vector3.one;
-            noteRect.anchoredPosition = new Vector2(GetLaneX(lane), GetSpawnY());
+            noteRect.sizeDelta = notePrefab.sizeDelta;
+
+            if (isLongNote)
+            {
+                // The long-note body length equals the distance travelled during its hold duration.
+                float bodyHeight = Mathf.Max(20f, fallSpeed * duration);
+                noteRect.sizeDelta = new Vector2(noteRect.sizeDelta.x, bodyHeight);
+
+                Image noteImage = noteRect.GetComponent<Image>();
+                if (noteImage == null)
+                    noteImage = noteRect.GetComponentInChildren<Image>();
+                if (noteImage != null)
+                    noteImage.color = longNoteColor;
+            }
+
+            // Lane Area's RectMask2D clips the note above the playfield as it enters.
+            noteRect.anchoredPosition = new Vector2(GetLaneX(lane), spawnY);
             noteRect.SetAsLastSibling();
 
             activeNotes.Add(new ActiveNote
             {
                 rect = noteRect,
                 lane = lane,
-                hitTime = data.hitTime
+                hitTime = data.hitTime,
+                isLongNote = isLongNote,
+                duration = duration,
+                spawnTime = spawnTime,
+                spawnY = spawnY,
+                fallDuration = travelDuration,
+                isCollected = false,
+                collectionStartTime = 0f,
+                collectionEndTime = 0f,
+                collectionContactY = 0f,
+                collectionStartHeight = 0f,
+                nextScoreTickTime = 0f,
+                nextEffectTime = 0f
             });
 
             nextNoteIndex++;
         }
+    }
+
+    private float GetNoteFallSpeed()
+    {
+        // noteFallDuration remains the reference duration from the old inset spawn point.
+        // The actual travel takes longer because notes now start above the visible playfield.
+        float referenceDistance = Mathf.Abs(GetSpawnY() - hitLine.anchoredPosition.y);
+        return Mathf.Max(1f, referenceDistance / Mathf.Max(0.1f, noteFallDuration));
     }
 
     private void UpdateActiveNotes(float songTime)
@@ -401,50 +609,327 @@ public class RhythmGameManager : MonoBehaviour
                 continue;
             }
 
-            float spawnTime = note.hitTime - noteFallDuration;
-            float progress = Mathf.Clamp01((songTime - spawnTime) / noteFallDuration);
-            float yPosition = Mathf.Lerp(GetSpawnY(), hitLine.anchoredPosition.y, progress);
+            // Once collected, the long note keeps its trailing/top edge fixed. Its leading/lower
+            // edge retreats upward from the exact pickup point as the body is consumed.
+            if (note.isCollected)
+            {
+                // A long note must be held in its original lane until fully consumed.
+                // If the player changes lanes before completion, count it as a miss:
+                // remove one life, reset combo, stop score/effect ticks, and destroy the note.
+                // If the hold had already finished this frame, do not penalize the player.
+                if (currentLane != note.lane &&
+                    songTime < note.collectionEndTime)
+                {
+                    lives = Mathf.Max(0, lives - 1);
+                    combo = 0;
+                    UpdateLivesUI();
+                    UpdateScoreUI();
+
+                    if (noteBreakEffect != null)
+                        noteBreakEffect.PlayLongNoteTick(
+                            note.rect,
+                            GetLongNoteEffectPosition(note)
+                        );
+
+                    if (lives <= 0)
+                    {
+                        LoseGame(note);
+                        return;
+                    }
+
+                    if (messageText != null)
+                        messageText.text = $"MISS! Rời lane khi đang giữ note dài. Còn {lives} tim.";
+
+                    Destroy(note.rect.gameObject);
+                    activeNotes.RemoveAt(i);
+                    continue;
+                }
+
+                float duration = Mathf.Max(0.1f, note.duration);
+                float elapsed = Mathf.Clamp(songTime - note.collectionStartTime, 0f, duration);
+                float remainingProgress = 1f - Mathf.Clamp01(elapsed / duration);
+
+                float remainingHeight = note.collectionStartHeight * remainingProgress;
+
+                // Hold-note behaviour: keep the leading/lower edge attached to the
+                // exact PlayerMarker contact point. The trailing/upper edge moves down
+                // toward that point as the bar is consumed. This makes the long note
+                // remain visually connected to the player throughout the hold instead
+                // of shrinking away from the player immediately after pickup.
+                note.rect.anchoredPosition = new Vector2(
+                    GetLaneX(note.lane),
+                    note.collectionContactY
+                );
+                note.rect.sizeDelta = new Vector2(
+                    note.rect.sizeDelta.x,
+                    remainingHeight
+                );
+
+                if (songTime >= note.collectionEndTime)
+                {
+                    // Final small burst at the pickup point, then remove the note.
+                    if (noteBreakEffect != null)
+                        noteBreakEffect.PlayLongNoteTick(note.rect, GetLongNoteEffectPosition(note));
+
+                    Destroy(note.rect.gameObject);
+                    activeNotes.RemoveAt(i);
+                    continue;
+                }
+
+                bool scoreChanged = false;
+                float scoreInterval = Mathf.Max(0.05f, longNoteScoreInterval);
+                int minPoints = Mathf.Min(longNoteMinPointsPerTick, longNoteMaxPointsPerTick);
+                int maxPointsExclusive = Mathf.Max(longNoteMinPointsPerTick, longNoteMaxPointsPerTick) + 1;
+
+                // Score is awarded in variable ticks for the duration of the hold.
+                while (songTime >= note.nextScoreTickTime &&
+                       note.nextScoreTickTime < note.collectionEndTime)
+                {
+                    int earned = Random.Range(minPoints, maxPointsExclusive);
+                    score += earned;
+                    scoreChanged = true;
+                    if (messageText != null)
+                        messageText.text = $"LONG NOTE! +{earned}";
+
+                    note.nextScoreTickTime += scoreInterval;
+                }
+
+                if (scoreChanged)
+                    UpdateScoreUI();
+
+                // Repeated small bursts follow the moving consume edge of the long note.
+                if (noteBreakEffect != null && songTime >= note.nextEffectTime)
+                {
+                    noteBreakEffect.PlayLongNoteTick(note.rect, GetLongNoteEffectPosition(note));
+                    note.nextEffectTime = songTime + Mathf.Max(0.03f, longNoteEffectInterval);
+                }
+
+                continue;
+            }
+
+            // Fall smoothly from above the lane area's top edge to the HitLine.
+            // Long-note head uses its lower pivot edge; normal notes use their center.
+            float progress = Mathf.Clamp01(
+                (songTime - note.spawnTime) / Mathf.Max(0.01f, note.fallDuration)
+            );
+            float yPosition = Mathf.Lerp(note.spawnY, hitLine.anchoredPosition.y, progress);
             note.rect.anchoredPosition = new Vector2(GetLaneX(note.lane), yPosition);
 
-            if (songTime < note.hitTime)
-                continue;
+            // Normal notes can be picked up by rectangle overlap. For long notes,
+            // only the leading/head edge can start pickup; the body passing through
+            // PlayerMarker must not trigger early collection.
+            bool touchingPlayer = note.isLongNote
+                ? IsLongNoteHeadTouchingPlayer(note.rect)
+                : IsNoteTouchingPlayer(note.rect);
 
-            if (currentLane == note.lane)
+            if (touchingPlayer)
             {
-                // Spawn square fragments before the note is destroyed.
+                if (note.isLongNote)
+                {
+                    note.isCollected = true;
+                    note.collectionStartTime = songTime;
+                    note.collectionEndTime = songTime + note.duration;
+                    note.collectionStartHeight = note.rect.sizeDelta.y;
+
+                    // Store the exact leading/lower edge at first contact. Because the
+                    // long-note RectTransform pivot is (0.5, 0), anchoredPosition.y is
+                    // that edge. Keep it attached to the PlayerMarker while the tail
+                    // approaches and the note is consumed over its full duration.
+                    note.collectionContactY = note.rect.anchoredPosition.y;
+
+                    note.nextScoreTickTime = songTime; // First variable score tick happens on pickup.
+                    note.nextEffectTime = songTime;
+                    combo++;
+                    UpdateLongNoteScoreTick(note, songTime);
+                    UpdateScoreUI();
+
+                    if (messageText != null)
+                        messageText.text = "LONG NOTE! Tiếp tục ăn note...";
+
+                    continue;
+                }
+
                 if (noteBreakEffect != null)
                     noteBreakEffect.Play(note.rect);
 
                 score += pointsPerHit;
                 combo++;
+                UpdateScoreUI();
+
                 if (messageText != null)
                     messageText.text = $"HIT! +{pointsPerHit}";
-            }
-            else
-            {
-                lives = Mathf.Max(0, lives - 1);
-                combo = 0;
-                UpdateLivesUI();
 
-                if (lives <= 0)
-                {
-                    LoseGame(note);
-                    return;
-                }
-
-                if (messageText != null)
-                    messageText.text = $"MISS! Còn {lives} tim.";
+                Destroy(note.rect.gameObject);
+                activeNotes.RemoveAt(i);
+                continue;
             }
 
+            // If its leading edge reaches the HitLine without pickup, it is missed.
+            if (songTime < note.hitTime)
+                continue;
+
+            lives = Mathf.Max(0, lives - 1);
+            combo = 0;
+            UpdateLivesUI();
             UpdateScoreUI();
+
+            if (lives <= 0)
+            {
+                LoseGame(note);
+                return;
+            }
+
+            if (messageText != null)
+                messageText.text = $"MISS! Còn {lives} tim.";
+
             Destroy(note.rect.gameObject);
             activeNotes.RemoveAt(i);
         }
     }
 
+    private void UpdateLongNoteScoreTick(ActiveNote note, float songTime)
+    {
+        int minPoints = Mathf.Min(longNoteMinPointsPerTick, longNoteMaxPointsPerTick);
+        int maxPointsExclusive = Mathf.Max(longNoteMinPointsPerTick, longNoteMaxPointsPerTick) + 1;
+        int earned = Random.Range(minPoints, maxPointsExclusive);
+        score += earned;
+        note.nextScoreTickTime = songTime + Mathf.Max(0.05f, longNoteScoreInterval);
+
+        if (noteBreakEffect != null)
+            noteBreakEffect.PlayLongNoteTick(note.rect, GetLongNoteEffectPosition(note));
+
+        note.nextEffectTime = songTime + Mathf.Max(0.03f, longNoteEffectInterval);
+
+        if (messageText != null)
+            messageText.text = $"LONG NOTE! +{earned}";
+    }
+
+    private Vector2 GetLongNoteEffectPosition(ActiveNote note)
+    {
+        // The long-note RectTransform's pivot is at its lower/leading edge. During
+        // collection, that edge stays attached to the exact PlayerMarker contact point,
+        // so repeated effect bursts originate from the player-contact point.
+        if (note != null && note.rect != null)
+        {
+            return new Vector2(GetLaneX(note.lane), note.rect.anchoredPosition.y);
+        }
+
+        return new Vector2(
+            note != null ? GetLaneX(note.lane) : 0f,
+            playerMarker != null
+                ? playerMarker.anchoredPosition.y
+                : hitLine.anchoredPosition.y + playerMarkerOffsetAboveHitLine
+        );
+    }
+
+    /// <summary>
+    /// For a long note, only its leading/lower edge can initiate collection.
+    /// Because long-note RectTransforms use pivot (0.5, 0), the lower-center point
+    /// is the head that arrives at PlayerMarker first. Checking the whole rectangle
+    /// would start collection as soon as the long body overlaps the marker.
+    /// </summary>
+    private bool IsLongNoteHeadTouchingPlayer(RectTransform noteRect)
+    {
+        if (noteRect == null || playerMarker == null)
+            return false;
+
+        Rect playerBounds = GetScreenBounds(playerMarker, playerBoundsCorners);
+        playerBounds.xMin -= Mathf.Max(0f, playerPickupPadding.x);
+        playerBounds.xMax += Mathf.Max(0f, playerPickupPadding.x);
+        playerBounds.yMin -= Mathf.Max(0f, playerPickupPadding.y);
+        playerBounds.yMax += Mathf.Max(0f, playerPickupPadding.y);
+
+        noteRect.GetWorldCorners(noteBoundsCorners);
+        Vector3 headWorld = (noteBoundsCorners[0] + noteBoundsCorners[3]) * 0.5f;
+
+        Canvas canvas = noteRect.GetComponentInParent<Canvas>();
+        Camera uiCamera = null;
+        if (canvas != null)
+        {
+            Canvas rootCanvas = canvas.rootCanvas;
+            if (rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay)
+            {
+                uiCamera = rootCanvas.worldCamera != null
+                    ? rootCanvas.worldCamera
+                    : Camera.main;
+            }
+        }
+        else
+        {
+            uiCamera = Camera.main;
+        }
+
+        Vector2 headScreen = RectTransformUtility.WorldToScreenPoint(uiCamera, headWorld);
+
+        // Only trigger when the head itself enters the PlayerMarker's bounds.
+        // It must be inside the vertical bounds, not merely the body overlap.
+        return headScreen.x >= playerBounds.xMin &&
+               headScreen.x <= playerBounds.xMax &&
+               headScreen.y >= playerBounds.yMin &&
+               headScreen.y <= playerBounds.yMax;
+    }
+
+    /// <summary>
+    /// Returns true when the note's on-screen rectangle overlaps PlayerMarker's pickup area.
+    /// Padding is applied around PlayerMarker to make collection a little more forgiving.
+    /// </summary>
+    private bool IsNoteTouchingPlayer(RectTransform noteRect)
+    {
+        if (noteRect == null || playerMarker == null)
+            return false;
+
+        Rect noteBounds = GetScreenBounds(noteRect, noteBoundsCorners);
+        Rect playerBounds = GetScreenBounds(playerMarker, playerBoundsCorners);
+
+        playerBounds.xMin -= Mathf.Max(0f, playerPickupPadding.x);
+        playerBounds.xMax += Mathf.Max(0f, playerPickupPadding.x);
+        playerBounds.yMin -= Mathf.Max(0f, playerPickupPadding.y);
+        playerBounds.yMax += Mathf.Max(0f, playerPickupPadding.y);
+
+        return playerBounds.Overlaps(noteBounds, true);
+    }
+
+    private Rect GetScreenBounds(RectTransform rectTransform, Vector3[] corners)
+    {
+        rectTransform.GetWorldCorners(corners);
+
+        Canvas canvas = rectTransform.GetComponentInParent<Canvas>();
+        Camera uiCamera = null;
+
+        if (canvas != null)
+        {
+            Canvas rootCanvas = canvas.rootCanvas;
+            if (rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay)
+                uiCamera = rootCanvas.worldCamera != null
+                    ? rootCanvas.worldCamera
+                    : Camera.main;
+        }
+        else
+        {
+            uiCamera = Camera.main;
+        }
+
+        Vector2 first = RectTransformUtility.WorldToScreenPoint(uiCamera, corners[0]);
+        float minX = first.x;
+        float maxX = first.x;
+        float minY = first.y;
+        float maxY = first.y;
+
+        for (int i = 1; i < corners.Length; i++)
+        {
+            Vector2 point = RectTransformUtility.WorldToScreenPoint(uiCamera, corners[i]);
+            minX = Mathf.Min(minX, point.x);
+            maxX = Mathf.Max(maxX, point.x);
+            minY = Mathf.Min(minY, point.y);
+            maxY = Mathf.Max(maxY, point.y);
+        }
+
+        return Rect.MinMaxRect(minX, minY, maxX, maxY);
+    }
+
     public void MoveLeft()
     {
-        if (!gameStarted || gameEnded)
+        if ((!gameStarted && !(countdownRunning && allowMovementDuringCountdown)) || gameEnded)
             return;
 
         currentLane = Mathf.Max(0, currentLane - 1);
@@ -453,7 +938,7 @@ public class RhythmGameManager : MonoBehaviour
 
     public void MoveRight()
     {
-        if (!gameStarted || gameEnded)
+        if ((!gameStarted && !(countdownRunning && allowMovementDuringCountdown)) || gameEnded)
             return;
 
         currentLane = Mathf.Min(LaneCount - 1, currentLane + 1);
@@ -468,12 +953,45 @@ public class RhythmGameManager : MonoBehaviour
         BeginRound();
     }
 
-    private void UpdatePlayerPosition()
+    private void UpdatePlayerPosition(bool snapImmediately = false)
     {
         if (playerMarker == null || laneArea == null || hitLine == null)
             return;
 
-        playerMarker.anchoredPosition = new Vector2(GetLaneX(currentLane), hitLine.anchoredPosition.y);
+        playerMarkerTargetPosition = new Vector2(
+            GetLaneX(currentLane),
+            hitLine.anchoredPosition.y + playerMarkerOffsetAboveHitLine
+        );
+
+        // Place the marker immediately on the starting lane when a round begins.
+        if (snapImmediately || !playerMarkerInitialized)
+        {
+            playerMarker.anchoredPosition = playerMarkerTargetPosition;
+            playerMarkerVelocity = Vector2.zero;
+            playerMarkerInitialized = true;
+        }
+    }
+
+    private void UpdatePlayerMarkerMovement()
+    {
+        if (playerMarker == null || !playerMarkerInitialized)
+            return;
+
+        playerMarker.anchoredPosition = Vector2.SmoothDamp(
+            playerMarker.anchoredPosition,
+            playerMarkerTargetPosition,
+            ref playerMarkerVelocity,
+            playerMarkerSmoothTime,
+            playerMarkerMaxSpeed,
+            Time.unscaledDeltaTime
+        );
+
+        // Snap to the exact target when the remaining distance is negligible.
+        if ((playerMarker.anchoredPosition - playerMarkerTargetPosition).sqrMagnitude < 0.01f)
+        {
+            playerMarker.anchoredPosition = playerMarkerTargetPosition;
+            playerMarkerVelocity = Vector2.zero;
+        }
     }
 
     private float GetLaneX(int lane)
@@ -514,7 +1032,12 @@ public class RhythmGameManager : MonoBehaviour
     {
         gameEnded = true;
         gameStarted = false;
+        countdownRunning = false;
         audioSource.Stop();
+        if (countdownText != null)
+            countdownText.gameObject.SetActive(false);
+        if (startPromptButton != null)
+            startPromptButton.gameObject.SetActive(false);
         combo = 0;
         UpdateScoreUI();
         UpdateLivesUI();
@@ -532,6 +1055,11 @@ public class RhythmGameManager : MonoBehaviour
     {
         gameEnded = true;
         gameStarted = false;
+        countdownRunning = false;
+        if (countdownText != null)
+            countdownText.gameObject.SetActive(false);
+        if (startPromptButton != null)
+            startPromptButton.gameObject.SetActive(false);
         SetMovementButtonsInteractable(false);
         ShowRestartButton();
 
@@ -579,5 +1107,11 @@ public class RhythmGameManager : MonoBehaviour
 
         if (restartButton != null)
             restartButton.onClick.RemoveListener(RestartGame);
+
+        if (startPromptButton != null)
+            startPromptButton.onClick.RemoveListener(OnStartPromptClicked);
+
+        if (countdownCoroutine != null)
+            StopCoroutine(countdownCoroutine);
     }
 }
