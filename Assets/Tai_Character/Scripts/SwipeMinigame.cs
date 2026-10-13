@@ -6,7 +6,7 @@ using System.Collections;
 
 public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 {
-    [SerializeField] private TMP_Text directionText;
+    [SerializeField] private Image directionImage;
     [SerializeField] private Transform progressParent;
     [SerializeField] private Image progressStepPrefab;
 
@@ -78,7 +78,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     private void Start()
     {
-        directionText.text = "";
+        directionImage.gameObject.SetActive(false);
     }
 
 
@@ -215,7 +215,10 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             {
                 currentBeatTime = swipeTimes[beatIndex];
 
-                directionText.text = directions[beatIndex % directions.Length];
+                string currentDirection = directions[beatIndex % directions.Length];
+
+                UpdateDirectionImage(currentDirection);
+                directionImage.gameObject.SetActive(true);
 
                 canSwipe = true;
 
@@ -248,7 +251,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         // Tạo lại đúng 12 progress
         CreateProgress();
 
-        directionText.text = "";
+        directionImage.gameObject.SetActive(false);
 
         // Chạy nhạc lại từ đầu
         audioSource.Stop();
@@ -257,5 +260,27 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
         // Chạy lại nhịp
         StartCoroutine(BeatRoutine());
+    }
+
+    private void UpdateDirectionImage(string direction)
+    {
+        switch (direction)
+        {
+            case "→":
+                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 0);
+                break;
+
+            case "↓":
+                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
+                break;
+
+            case "←":
+                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 180);
+                break;
+
+            case "↑":
+                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 90);
+                break;
+        }
     }
 }
