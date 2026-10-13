@@ -7,7 +7,7 @@ using TMPro;
 public class NoteSpawner : MonoBehaviour
 {
     [Header("== DỮ LIỆU BÀI NHẠC (JSON BEATMAP) ==")]
-    public SongData currentSong; // Vẫn giữ tên SongData theo ý bro
+    public SongData currentSong; 
 
     [Header("Gán các thành phần UI")]
     public GameObject noteTilePrefab;       
@@ -24,7 +24,8 @@ public class NoteSpawner : MonoBehaviour
     public float fallSpeed = 600f; // Tốc độ rơi chung
 
     private bool isGameActive = false; 
-    private List<RhythmNoteData> pendingNotes = new List<RhythmNoteData>(); 
+    // Đã đổi thành SongNoteData
+    private List<SongNoteData> pendingNotes = new List<SongNoteData>(); 
     private float musicStartTime; 
 
     void OnEnable() 
@@ -45,18 +46,17 @@ public class NoteSpawner : MonoBehaviour
             return;
         }
 
-        // 1. Nạp file nhạc
         if (audioSource != null && currentSong.musicClip != null)
         {
             audioSource.clip = currentSong.musicClip;
         }
 
-        // 2. Nạp dữ liệu nốt từ JSON
         pendingNotes.Clear();
         
         if (currentSong.noteChartJson != null)
         {
-            RhythmBeatmapJsonData jsonData = JsonUtility.FromJson<RhythmBeatmapJsonData>(currentSong.noteChartJson.text);
+            // Đã đổi thành SongBeatmapJsonData
+            SongBeatmapJsonData jsonData = JsonUtility.FromJson<SongBeatmapJsonData>(currentSong.noteChartJson.text);
             if (jsonData != null && jsonData.notes != null)
             {
                 pendingNotes.AddRange(jsonData.notes);
@@ -95,7 +95,11 @@ public class NoteSpawner : MonoBehaviour
     void StartMusicAndSpawning()
     {
         if (audioSource != null) audioSource.Play();
-        musicStartTime = Time.time;
+        
+        // Bro có thể thêm/bớt số này (ví dụ: 0.2f hoặc -0.2f) nếu thấy nốt sinh ra không khớp nhạc
+        float audioOffset = 0.0f; 
+        
+        musicStartTime = Time.time + audioOffset;
         isGameActive = true; 
     }
 
@@ -110,13 +114,13 @@ public class NoteSpawner : MonoBehaviour
 
         float currentMusicTime = audioSource.time;
 
-        // Tính thời gian rơi để sinh nốt sớm
         float distanceToHitZone = Mathf.Abs(spawnYPosition - (-300f)); 
         float timeToFall = distanceToHitZone / fallSpeed;
 
         while (pendingNotes.Count > 0)
         {
-            RhythmNoteData nextNote = pendingNotes[0];
+            // Đã đổi thành SongNoteData
+            SongNoteData nextNote = pendingNotes[0];
             
             float requiredSpawnTime = nextNote.hitTime - timeToFall;
 
@@ -138,7 +142,8 @@ public class NoteSpawner : MonoBehaviour
         }
     }
 
-    private void SpawnNoteFromData(RhythmNoteData data)
+    // Đã đổi thành SongNoteData
+    private void SpawnNoteFromData(SongNoteData data)
     {
         if (data.lane < 0 || data.lane >= lanes.Length) return;
         Transform selectedLane = lanes[data.lane];

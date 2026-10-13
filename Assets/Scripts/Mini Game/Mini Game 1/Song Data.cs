@@ -12,11 +12,11 @@ public class SongData : ScriptableObject
     public TextAsset noteChartJson;
 
     [Header("Manual Notes (Chỉ dùng khi không có JSON)")]
-    public List<RhythmNoteData> notes = new List<RhythmNoteData>();
+    public List<SongNoteData> notes = new List<SongNoteData>();
 }
 
 [System.Serializable]
-public class RhythmNoteData
+public class SongNoteData
 {
     [Min(0f)] public float hitTime = 2.5f;
     [Range(0, 3)] public int lane = 0;
@@ -30,7 +30,7 @@ public class RhythmNoteData
 }
 
 [System.Serializable]
-public class RhythmBeatmapJsonData
+public class SongBeatmapJsonData
 {
-    public List<RhythmNoteData> notes = new List<RhythmNoteData>();
+    public List<SongNoteData> notes = new List<SongNoteData>();
 }
