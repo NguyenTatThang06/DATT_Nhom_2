@@ -16,6 +16,34 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     private int currentIndex = 0;
     private bool isCompleted = false;
 
+    public GameObject feedbackPrefab;
+    public Transform feedbackSpawnPoint;
+    public Transform feedbackParent;
+    public Canvas feedbackCanvas;
+    void ShowFeedback(string result)
+    {
+        GameObject feedback = Instantiate(
+            feedbackPrefab,
+            feedbackParent
+        );
+
+        Vector2 screenPosition = Camera.main.WorldToScreenPoint(
+            feedbackSpawnPoint.position
+        );
+
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            feedbackCanvas.transform as RectTransform,
+            screenPosition,
+            feedbackCanvas.worldCamera,
+            out Vector2 localPosition
+        );
+
+        feedback.GetComponent<RectTransform>().localPosition = localPosition;
+
+        SwipeFeedback feedbackScript = feedback.GetComponent<SwipeFeedback>();
+        feedbackScript.Show(result);
+    }
+
     private void Start()
     {
         CreateProgress();
@@ -61,6 +89,8 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         {
             Debug.Log("ĐÚNG! VUỐT " + playerDirection);
 
+            ShowFeedback("PERFECT");
+
             currentIndex++;
             UpdateProgress();
 
@@ -78,6 +108,8 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         else
         {
             Debug.Log("SAI! PHẢI VUỐT " + directions[currentIndex]);
+
+            ShowFeedback("MISS");
 
             directionText.text = "SAI!";
 
