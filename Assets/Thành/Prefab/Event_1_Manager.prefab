@@ -1,0 +1,166 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1380828514624715848
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3881431615872534057}
+  - component: {fileID: 3673577851180735612}
+  - component: {fileID: 4877834074763130542}
+  - component: {fileID: 2936710739770007171}
+  - component: {fileID: 796963729624227203}
+  - component: {fileID: 83981427259764425}
+  m_Layer: 0
+  m_Name: Event_1_Manager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3881431615872534057
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1380828514624715848}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 129.2253, y: 42.68235, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3673577851180735612
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1380828514624715848}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2850b414cdc190648b95b831ae99cbc6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NewMonoBehaviourScript
+  cameraToZoom: {fileID: 0}
+  waterAnimation: {fileID: 0}
+  cameraControllerToPause: {fileID: 0}
+  zoomSizeMultiplier: 0.55
+  zoomDuration: 0.65
+  melodyBeatDuration: 0.5
+  melodyVolume: 0.25
+  targetSizeRange: {x: 130, y: 230}
+  fillDurationRange: {x: 0.5, y: 1}
+  goodTimingThreshold: 0.8
+  perfectWindow: 0.75
+  nextTargetDelayRange: {x: 0.35, y: 0.8}
+  resultDuration: 0.2
+  spawnRegionRadius: 420
+  spawnRegionAspect: {x: 1, y: 1}
+  requiredAttemptsRange: {x: 10, y: 15}
+  rewardItemIcon: {fileID: 21300000, guid: 8f4c5d37a7a2eb449830cd692d125171, type: 3}
+  rareScoreThreshold: 35
+  epicScoreThreshold: 55
+  legendScoreThreshold: 75
+  rewardRevealDuration: 1
+--- !u!114 &4877834074763130542
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1380828514624715848}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e66b9a95cd164b688ad79eac950d9ff9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FishingRewardSystem
+--- !u!114 &2936710739770007171
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1380828514624715848}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 94283c796cce458eba2a9bdd18d37093, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FishingMinigameUI
+--- !u!61 &796963729624227203
+BoxCollider2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1380828514624715848}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Density: 1
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ForceSendLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ForceReceiveLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ContactCaptureLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_CallbackLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_IsTrigger: 1
+  m_UsedByEffector: 0
+  m_CompositeOperation: 0
+  m_CompositeOrder: 0
+  m_Offset: {x: 0, y: 0}
+  m_SpriteTilingProperty:
+    border: {x: 0, y: 0, z: 0, w: 0}
+    pivot: {x: 0, y: 0}
+    oldSize: {x: 0, y: 0}
+    newSize: {x: 0, y: 0}
+    adaptiveTilingThreshold: 0
+    drawMode: 0
+    adaptiveTiling: 0
+  m_AutoTiling: 0
+  m_Size: {x: 20, y: 5}
+  m_EdgeRadius: 0
+--- !u!114 &83981427259764425
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1380828514624715848}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d652c8f30fd4af49306d1c32f42f0a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FishingPuddleSpawnArea
+  puddlePrefab: {fileID: 249611870057388072, guid: 8f161ee07b4819341a54505d1097f2bd, type: 3}
+  maxPuddles: 3
+  spawnIntervalRange: {x: 5, y: 10}
+  puddleLifetimeRange: {x: 15, y: 25}
+  rarityLabelOffset: {x: 0, y: 1, z: 0}
+  commonSpawnWeight: 60
+  rareSpawnWeight: 25
+  epicSpawnWeight: 12
+  legendSpawnWeight: 3
+  commonBeatDuration: 1.5
+  rareBeatDuration: 1.2
+  epicBeatDuration: 0.8
+  legendBeatDuration: 0.5
