@@ -4,6 +4,7 @@ public class TreeMinigame : MonoBehaviour
 {
     public GameObject chopButton;
     public PlayerController playerController;
+    public SwipeMinigame swipeMinigame;
 
     public void OpenMinigame()
     {
@@ -11,6 +12,8 @@ public class TreeMinigame : MonoBehaviour
         chopButton.SetActive(false);
 
         playerController.enabled = false;
+
+        swipeMinigame.ResetMinigame();
     }
 
     public void CloseMinigame()
