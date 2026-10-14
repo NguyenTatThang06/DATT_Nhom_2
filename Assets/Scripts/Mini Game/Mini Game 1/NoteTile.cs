@@ -7,16 +7,21 @@ public class NoteTile : MonoBehaviour
     public float fallSpeed = 600f; 
     public int laneIndex;          
 
-    [Header("Vùng Phán Xét")]
-    public float hitZoneTop = -150f;
-    public float hitZoneBottom = -450f;
+    [Header("Tâm Timing Zone (Thay đổi tùy UI của bro)")]
+    public float judgmentLineY = -300f; // Tọa độ Y của vạch chuẩn
+
+    // Khoảng cách sai số cho phép tính từ tâm vạch chuẩn (judgmentLineY)
+    [Header("Khoảng cách phán xét")]
+    public float perfectDistance = 30f;  // Gần tâm nhất
+    public float greatDistance = 80f;    // Xa hơn chút
+    public float coolDistance = 150f;    // Ngoài rìa
 
     private bool isProcessed = false;
-    private RectTransform rectTransform; // Thêm dòng này
+    private RectTransform rectTransform;
 
     void Awake()
     {
-        rectTransform = GetComponent<RectTransform>(); // Lấy Rect để tính mép dưới
+        rectTransform = GetComponent<RectTransform>();
         Image img = GetComponent<Image>();
         if (img != null) img.raycastTarget = false;
     }
@@ -27,33 +32,69 @@ public class NoteTile : MonoBehaviour
 
         transform.Translate(Vector3.down * fallSpeed * Time.deltaTime);
 
-        // Chờ Tâm nốt rớt hẳn qua đáy màn hình mới hủy (để chắc chắn nốt đã bay qua)
-        if (transform.localPosition.y < hitZoneBottom - 100f && !isProcessed)
+        // Trôi qua hẳn vùng Cool mà chưa ai bấm -> Mới tính là Miss
+        if (transform.localPosition.y < judgmentLineY - coolDistance - 50f && !isProcessed)
         {
             MissNote();
         }
     }
 
-    // ĐÃ SỬA: Tính toán dựa vào Mép Dưới của nốt
+    // Kiểm tra xem nốt có nằm trong vùng Cool trở lên không để InputManager bắt
     public bool IsInHitZone()
     {
-        // Lấy tọa độ Y trừ đi một nửa chiều cao -> Ra điểm dưới cùng của nốt
-        float bottomEdgeY = transform.localPosition.y - (rectTransform.rect.height * rectTransform.pivot.y);
-        
-        return bottomEdgeY <= hitZoneTop && bottomEdgeY >= hitZoneBottom;
+        float distance = Mathf.Abs(transform.localPosition.y - judgmentLineY);
+        return distance <= coolDistance;
     }
 
     public void HitNote()
     {
         if (isProcessed) return;
         isProcessed = true;
-        Debug.Log($"[SUCCESS] Ấn nốt ngắn - Làn {laneIndex}");
+
+        // Tính khoảng cách từ tâm nốt đến vạch chuẩn
+        float distance = Mathf.Abs(transform.localPosition.y - judgmentLineY);
+        string judgmentResult = "";
+
+        // So sánh khoảng cách để đưa ra kết quả
+        if (distance <= perfectDistance)
+        {
+            judgmentResult = "Perfect";
+        }
+        else if (distance <= greatDistance)
+        {
+            judgmentResult = "Great";
+        }
+        else if (distance <= coolDistance)
+        {
+            judgmentResult = "Cool";
+        }
+        else
+        {
+            judgmentResult = "Miss"; // Đề phòng bấm sai
+        }
+
+        // Gọi UI hiển thị chữ
+        if (JudgmentUIManager.Instance != null && judgmentResult != "Miss")
+        {
+            JudgmentUIManager.Instance.ShowJudgment(judgmentResult);
+        }
+        else if(JudgmentUIManager.Instance != null && judgmentResult == "Miss")
+        {
+             JudgmentUIManager.Instance.ShowJudgment("Miss");
+        }
+
+
+        Debug.Log($"[{judgmentResult}] Ấn nốt ngắn - Làn {laneIndex}");
         Destroy(gameObject);
     }
 
     private void MissNote()
     {
         isProcessed = true;
+        if (JudgmentUIManager.Instance != null)
+        {
+            JudgmentUIManager.Instance.ShowJudgment("Miss");
+        }
         Debug.Log($"[MISS] Trượt nốt ngắn - Làn {laneIndex}");
         Destroy(gameObject);
     }
