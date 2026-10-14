@@ -61,7 +61,7 @@ public class ObjectManager : MonoBehaviour
             }
             else if (score >= 8f)
             {
-                win80Panel.SetActive(false);
+                win80Panel.SetActive(true);
             }
             else if (score >= 7f)
             {
