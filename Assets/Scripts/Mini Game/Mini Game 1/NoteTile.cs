@@ -8,13 +8,15 @@ public class NoteTile : MonoBehaviour
     public int laneIndex;          
 
     [Header("Tâm Timing Zone (Thay đổi tùy UI của bro)")]
-    public float judgmentLineY = -300f; // Tọa độ Y của vạch chuẩn
+    public float judgmentLineY = -300f; 
 
-    // Khoảng cách sai số cho phép tính từ tâm vạch chuẩn (judgmentLineY)
     [Header("Khoảng cách phán xét")]
-    public float perfectDistance = 30f;  // Gần tâm nhất
-    public float greatDistance = 80f;    // Xa hơn chút
-    public float coolDistance = 150f;    // Ngoài rìa
+    public float perfectDistance = 30f;  
+    public float greatDistance = 80f;    
+    public float coolDistance = 150f;    
+
+    [Header("Hình ảnh ngẫu nhiên (Kéo thả icon vào đây)")]
+    public Sprite[] randomIcons; 
 
     private bool isProcessed = false;
     private RectTransform rectTransform;
@@ -23,7 +25,18 @@ public class NoteTile : MonoBehaviour
     {
         rectTransform = GetComponent<RectTransform>();
         Image img = GetComponent<Image>();
-        if (img != null) img.raycastTarget = false;
+        
+        if (img != null) 
+        {
+            img.raycastTarget = false;
+
+            if (randomIcons != null && randomIcons.Length > 0)
+            {
+                int randomIndex = Random.Range(0, randomIcons.Length);
+                img.sprite = randomIcons[randomIndex];
+                img.preserveAspect = true; 
+            }
+        }
     }
 
     void Update()
@@ -32,14 +45,12 @@ public class NoteTile : MonoBehaviour
 
         transform.Translate(Vector3.down * fallSpeed * Time.deltaTime);
 
-        // Trôi qua hẳn vùng Cool mà chưa ai bấm -> Mới tính là Miss
         if (transform.localPosition.y < judgmentLineY - coolDistance - 50f && !isProcessed)
         {
             MissNote();
         }
     }
 
-    // Kiểm tra xem nốt có nằm trong vùng Cool trở lên không để InputManager bắt
     public bool IsInHitZone()
     {
         float distance = Mathf.Abs(transform.localPosition.y - judgmentLineY);
@@ -51,11 +62,9 @@ public class NoteTile : MonoBehaviour
         if (isProcessed) return;
         isProcessed = true;
 
-        // Tính khoảng cách từ tâm nốt đến vạch chuẩn
         float distance = Mathf.Abs(transform.localPosition.y - judgmentLineY);
         string judgmentResult = "";
 
-        // So sánh khoảng cách để đưa ra kết quả
         if (distance <= perfectDistance)
         {
             judgmentResult = "Perfect";
@@ -70,19 +79,20 @@ public class NoteTile : MonoBehaviour
         }
         else
         {
-            judgmentResult = "Miss"; // Đề phòng bấm sai
+            judgmentResult = "Miss";
         }
 
-        // Gọi UI hiển thị chữ
-        if (JudgmentUIManager.Instance != null && judgmentResult != "Miss")
+        // 1. Gọi UI hiển thị chữ
+        if (JudgmentUIManager.Instance != null)
         {
             JudgmentUIManager.Instance.ShowJudgment(judgmentResult);
         }
-        else if(JudgmentUIManager.Instance != null && judgmentResult == "Miss")
-        {
-             JudgmentUIManager.Instance.ShowJudgment("Miss");
-        }
 
+        // 2. Ghi nhận Combo & Score vào RhythmInputManager
+        if (RhythmInputManager.Instance != null)
+        {
+            RhythmInputManager.Instance.RegisterHit(judgmentResult);
+        }
 
         Debug.Log($"[{judgmentResult}] Ấn nốt ngắn - Làn {laneIndex}");
         Destroy(gameObject);
@@ -90,11 +100,19 @@ public class NoteTile : MonoBehaviour
 
     private void MissNote()
     {
+        if (isProcessed) return;
         isProcessed = true;
+
         if (JudgmentUIManager.Instance != null)
         {
             JudgmentUIManager.Instance.ShowJudgment("Miss");
         }
+
+        if (RhythmInputManager.Instance != null)
+        {
+            RhythmInputManager.Instance.RegisterHit("Miss");
+        }
+
         Debug.Log($"[MISS] Trượt nốt ngắn - Làn {laneIndex}");
         Destroy(gameObject);
     }

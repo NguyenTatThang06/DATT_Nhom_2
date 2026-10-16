@@ -12,7 +12,7 @@ public class SwipeNoteTile : MonoBehaviour
     public Color holdColor = new Color(0.65f, 0.15f, 0.95f, 1f); 
 
     [Header("Tâm Timing Zone (Thay đổi tùy UI của bro)")]
-    public float judgmentLineY = -300f; // Vạch chuẩn
+    public float judgmentLineY = -300f; 
 
     [Header("Khoảng cách phán xét (Dùng lúc BẮT ĐẦU bấm)")]
     public float perfectDistance = 30f;  
@@ -60,14 +60,12 @@ public class SwipeNoteTile : MonoBehaviour
             }
         }
 
-        // Trượt
         if (topEdgeY < judgmentLineY - coolDistance - 100f)
         {
-             MissNote(); 
+            MissNote(); 
         }
     }
 
-    // InputManager kiểm tra Mép Dưới lọt vào vùng Cool chưa
     public bool IsInHitZone()
     {
         float bottomEdgeY = transform.localPosition.y - (rectTransform.rect.height * rectTransform.pivot.y);
@@ -81,7 +79,6 @@ public class SwipeNoteTile : MonoBehaviour
         isHolding = true;
         if (noteImage != null) noteImage.color = holdColor;
 
-        // Tính điểm Mép Dưới của nốt để phán xét
         float bottomEdgeY = transform.localPosition.y - (rectTransform.rect.height * rectTransform.pivot.y);
         float distance = Mathf.Abs(bottomEdgeY - judgmentLineY);
         string judgmentResult = "";
@@ -89,18 +86,24 @@ public class SwipeNoteTile : MonoBehaviour
         if (distance <= perfectDistance) judgmentResult = "Perfect";
         else if (distance <= greatDistance) judgmentResult = "Great";
         else if (distance <= coolDistance) judgmentResult = "Cool";
-        else judgmentResult = "Miss"; // Bấm hụt
+        else judgmentResult = "Miss";
 
-        // Gọi UI
-        if (JudgmentUIManager.Instance != null && judgmentResult != "Miss")
+        if (judgmentResult == "Miss")
+        {
+            MissNote();
+            return;
+        }
+
+        // Gọi UI phán xét
+        if (JudgmentUIManager.Instance != null)
         {
             JudgmentUIManager.Instance.ShowJudgment(judgmentResult);
         }
-        else if(JudgmentUIManager.Instance != null && judgmentResult == "Miss")
+
+        // Ghi nhận phát đập đầu tiên của nốt dài
+        if (RhythmInputManager.Instance != null)
         {
-            // Bấm sai lúc đầu -> Trượt luôn
-             MissNote();
-             return;
+            RhythmInputManager.Instance.RegisterHit(judgmentResult);
         }
 
         Debug.Log($"[{judgmentResult}] Bắt đầu nốt dài - Làn {laneIndex}");
@@ -117,19 +120,39 @@ public class SwipeNoteTile : MonoBehaviour
 
     private void CompleteNote()
     {
+        if (isProcessed) return;
         isProcessed = true;
-        // Có thể hiện thêm text Perfect/Great khi hoàn thành nốt dài nếu muốn
+
+        if (JudgmentUIManager.Instance != null)
+        {
+            JudgmentUIManager.Instance.ShowJudgment("Perfect");
+        }
+
+        // Thưởng thêm 1 Perfect khi giữ hết chiều dài nốt
+        if (RhythmInputManager.Instance != null)
+        {
+            RhythmInputManager.Instance.RegisterHit("Perfect");
+        }
+
         Debug.Log($"[HOÀN THÀNH] Nốt dài - Làn {laneIndex}");
         Destroy(gameObject);
     }
 
     private void MissNote()
     {
+        if (isProcessed) return;
         isProcessed = true;
+
         if (JudgmentUIManager.Instance != null)
         {
             JudgmentUIManager.Instance.ShowJudgment("Miss");
         }
+
+        if (RhythmInputManager.Instance != null)
+        {
+            RhythmInputManager.Instance.RegisterHit("Miss");
+        }
+
         Debug.Log($"[MISS] Trượt nốt dài - Làn {laneIndex}");
         Destroy(gameObject);
     }
