@@ -173,7 +173,7 @@ public class FishingMinigameUI : MonoBehaviour
         instructionRect.anchorMax = new Vector2(0.9f, 0.95f);
         instructionRect.offsetMin = Vector2.zero;
         instructionRect.offsetMax = Vector2.zero;
-        instructionLabel.text = "Chạm vào mặt nước để bắt đầu";
+        // instructionLabel.text = "Chạm vào mặt nước để bắt đầu";
 
         spawnRegionRect = CreateRectTransform("Fishing Spawn Region", canvasRect);
         spawnRegionRect.anchorMin = new Vector2(0.5f, 0.5f);

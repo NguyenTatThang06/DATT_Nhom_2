@@ -43,11 +43,20 @@ public class NewMonoBehaviourScript : MonoBehaviour
 
     [Header("Catch result")]
     [SerializeField] private Vector2Int requiredAttemptsRange = new Vector2Int(10, 15);
-    [SerializeField] private Sprite rewardItemIcon;
     [SerializeField, Range(0f, 100f)] private float rareScoreThreshold = 35f;
     [SerializeField, Range(0f, 100f)] private float epicScoreThreshold = 55f;
     [SerializeField, Range(0f, 100f)] private float legendScoreThreshold = 75f;
     [SerializeField, Min(0.1f)] private float rewardRevealDuration = 1f;
+
+    [Header("Reward images by quality")]
+    [Tooltip("Image used for COMMON rewards and as the fallback when a quality image is empty.")]
+    [SerializeField] private Sprite rewardItemIcon;
+    [Tooltip("Image used for RARE rewards.")]
+    [SerializeField] private Sprite rareRewardItemIcon;
+    [Tooltip("Image used for EPIC rewards.")]
+    [SerializeField] private Sprite epicRewardItemIcon;
+    [Tooltip("Image used for LEGEND rewards.")]
+    [SerializeField] private Sprite legendRewardItemIcon;
 
     private GameState state = GameState.WaitingForStart;
     private FishingMinigameUI minigameUI;
@@ -94,6 +103,9 @@ public class NewMonoBehaviourScript : MonoBehaviour
         rewardSystem.Initialize(
             minigameUI,
             rewardItemIcon,
+            rareRewardItemIcon,
+            epicRewardItemIcon,
+            legendRewardItemIcon,
             fillDurationRange,
             nextTargetDelayRange,
             requiredAttemptsRange,
