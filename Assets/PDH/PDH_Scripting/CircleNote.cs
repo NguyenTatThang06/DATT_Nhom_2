@@ -11,6 +11,8 @@ public class CircleNote : MonoBehaviour
 
     [SerializeField] private ObjectManager objectManager;
     [SerializeField] private Image glowImage;
+    
+    [SerializeField] private AudioClip harvestSound;
 
     private Vector3 glowStartScale;
 
@@ -148,8 +150,18 @@ public class CircleNote : MonoBehaviour
 
     public void OnClick()
     {
+        if (harvestSound != null)
+        {
+            AudioSource.PlayClipAtPoint(
+                harvestSound,
+                Camera.main.transform.position
+            );
+        }
+
         if (resultShown)
             return;
+
+        
 
         resultShown = true;
 
