@@ -31,6 +31,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public Canvas feedbackCanvas;
     public AudioSource audioSource;
     public AudioSource chopSound;
+    public Transform tree;
 
     // 12 nhịp
     private float[] swipeTimes =
@@ -138,6 +139,9 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
             // Phát tiếng chặt cây
             chopSound.Play();
+
+            // Rung cây
+            StartCoroutine(ShakeTree());
 
             // Tăng progress
             currentIndex++;
@@ -290,5 +294,21 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
                 directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 90);
                 break;
         }
+    }
+
+    private IEnumerator ShakeTree()
+    {
+        Quaternion originalRotation = tree.localRotation;
+
+        tree.localRotation = Quaternion.Euler(0, 0, 5f);
+        yield return new WaitForSeconds(0.05f);
+
+        tree.localRotation = Quaternion.Euler(0, 0, -5f);
+        yield return new WaitForSeconds(0.05f);
+
+        tree.localRotation = Quaternion.Euler(0, 0, 3f);
+        yield return new WaitForSeconds(0.05f);
+
+        tree.localRotation = originalRotation;
     }
 }

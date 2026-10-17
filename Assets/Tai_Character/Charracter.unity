@@ -852,6 +852,7 @@ MonoBehaviour:
   feedbackCanvas: {fileID: 989046720}
   audioSource: {fileID: 670801566}
   chopSound: {fileID: 670801567}
+  tree: {fileID: 1882949806}
 --- !u!82 &670801566
 AudioSource:
   m_ObjectHideFlags: 0
@@ -1716,6 +1717,11 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
+--- !u!1 &1330105136 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2155345579617265252, guid: e9f787ee6f387344c94c036a314874ef, type: 3}
+  m_PrefabInstance: {fileID: 1832222343125684660}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1363390991
 GameObject:
   m_ObjectHideFlags: 0
@@ -2119,6 +2125,28 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 7652029777306682249, guid: e9f787ee6f387344c94c036a314874ef, type: 3}
   m_PrefabInstance: {fileID: 1832222343125684660}
   m_PrefabAsset: {fileID: 0}
+--- !u!95 &1882949807
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1330105136}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 2938f3e79d03c5f40b84a320c6a558ce, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &2106731651
 GameObject:
   m_ObjectHideFlags: 0
@@ -2314,7 +2342,10 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 7652029777306682249, guid: e9f787ee6f387344c94c036a314874ef, type: 3}
       insertIndex: -1
       addedObject: {fileID: 853433361}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2155345579617265252, guid: e9f787ee6f387344c94c036a314874ef, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1882949807}
   m_SourcePrefab: {fileID: 100100000, guid: e9f787ee6f387344c94c036a314874ef, type: 3}
 --- !u!1001 &4253712865824340013
 PrefabInstance:
