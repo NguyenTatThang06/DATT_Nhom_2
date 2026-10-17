@@ -14,8 +14,11 @@ public class ObjectManager : MonoBehaviour
 
     [Header("OVERALL")]
     [SerializeField] private CircleNote movingCirclePrefab;
-    [SerializeField] private RectTransform targetCircle;
+    [SerializeField] private RectTransform[] targetCircles;
     [SerializeField] private Transform[] spawnPoints;
+    [SerializeField] private float bpm = 120f;
+    [SerializeField, Min(1)] private int maxNotes = 10;
+
     
     [Header("PROGRESS BAR")]
     [SerializeField] private Slider progressSlider;
@@ -34,50 +37,36 @@ public class ObjectManager : MonoBehaviour
     [SerializeField] private Sprite yellowStar;
 
     private float score = 0f;
-    private const int maxNotes = 10;
+    
     private const float winScore = 8f;
     private bool gameFinished = false;
 
     private int currentIndex = 0;
+    private int activeNotes = 0;
+    private bool spawningFinished = false;
 
     
     private void Start()
     {
-        SpawnNextNote();
+        progressSlider.minValue = 0f;
+        progressSlider.maxValue = maxNotes;
+
+        progressSlider.value = score;
+        scoreText.text = $"SCORE: {score:0.0}/{maxNotes}";
+        StartCoroutine(SpawnNotesRoutine());
     }
     
     public void NoteFinished()
     {
-        if (gameFinished) return;
+        if (gameFinished)
+        return;
 
-        if (currentIndex >= maxNotes)
-        {
-            gameFinished = true;
+        activeNotes--;
 
-            
-            if (score >= 10f)
-            {
-                winPanel.SetActive(true);
-            }
-            else if (score >= 8f)
-            {
-                win80Panel.SetActive(false);
-            }
-            else if (score >= 7f)
-            {
-                win70Panel.SetActive(true);
-            }
-            else
-            {
-                losePanel.SetActive(true);
-            }
+        if (activeNotes < 0)
+            activeNotes = 0;
 
-
-            
-            return;
-        }
-        
-        SpawnNextNote();
+        CheckGameFinished();
     }
 
     private void SpawnNextNote()
@@ -110,17 +99,20 @@ public class ObjectManager : MonoBehaviour
 
     private void UpdateStars()
     {
-        // Mốc 70%: 1 sao
-        star70.sprite = score >= 7f ? yellowStar : greenStar;
+        star70.sprite = score >= maxNotes * 0.7f
+            ? yellowStar : greenStar;
 
-        // Mốc 80%: 2 sao
-        star80_1.sprite = score >= 8f ? yellowStar : greenStar;
-        star80_2.sprite = score >= 8f ? yellowStar : greenStar;
+        star80_1.sprite = score >= maxNotes * 0.8f
+            ? yellowStar : greenStar;
+        star80_2.sprite = score >= maxNotes * 0.8f
+            ? yellowStar : greenStar;
 
-        // Mốc 100%: 3 sao
-        star100_1.sprite = score >= 10f ? yellowStar : greenStar;
-        star100_2.sprite = score >= 10f ? yellowStar : greenStar;
-        star100_3.sprite = score >= 10f ? yellowStar : greenStar;
+        star100_1.sprite = score >= maxNotes
+            ? yellowStar : greenStar;
+        star100_2.sprite = score >= maxNotes
+            ? yellowStar : greenStar;
+        star100_3.sprite = score >= maxNotes
+            ? yellowStar : greenStar;
     }
 
     public void NoteHit()
@@ -147,24 +139,51 @@ public class ObjectManager : MonoBehaviour
         StartCoroutine(ShowJudgement("GOOD"));
     }
 
-    
+    private void CheckGameFinished()
+    {
+        if (gameFinished)
+            return;
+
+        if (!spawningFinished || activeNotes > 0)
+            return;
+
+        gameFinished = true;
+
+        float score70 = maxNotes * 0.7f;
+        float score80 = maxNotes * 0.8f;
+        float score100 = maxNotes;
+
+        if (score >= score100)
+            winPanel.SetActive(true);
+        else if (score >= score80)
+            win80Panel.SetActive(true);
+        else if (score >= score70)
+            win70Panel.SetActive(true);
+        else
+            losePanel.SetActive(true);
+    }
 
     
     private void SpawnNote(int index)
     {
+        int laneIndex = Random.Range(0, targetCircles.Length);
+
+        RectTransform target = targetCircles[laneIndex];
+
         CircleNote note = Instantiate(
             movingCirclePrefab,
-            targetCircle.parent
+            target.parent
         );
 
         note.gameObject.SetActive(false);
 
-        note.Initialize(targetCircle, this);
+        note.Initialize(target, this);
 
         RectTransform noteRect = note.GetComponent<RectTransform>();
-        noteRect.position = spawnPoints[index].position;
+        noteRect.position = spawnPoints[laneIndex].position;
 
         note.gameObject.SetActive(true);
+        activeNotes++;
     }
 
     private IEnumerator ShowJudgement(string text)
@@ -175,5 +194,18 @@ public class ObjectManager : MonoBehaviour
         yield return new WaitForSeconds(1f);
 
         judgementText.gameObject.SetActive(false);
+    }
+    private IEnumerator SpawnNotesRoutine()
+    {
+        for (int i = 0; i < maxNotes; i++)
+        {
+            SpawnNote(i);
+            currentIndex++;
+
+            yield return new WaitForSeconds(60f / bpm);
+        }
+
+        spawningFinished = true;
+        CheckGameFinished();
     }
 }
