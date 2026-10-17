@@ -7,18 +7,36 @@ public class NoteTile : MonoBehaviour
     public float fallSpeed = 600f; 
     public int laneIndex;          
 
-    [Header("Vùng Phán Xét")]
-    public float hitZoneTop = -150f;
-    public float hitZoneBottom = -450f;
+    [Header("Tâm Timing Zone (Thay đổi tùy UI của bro)")]
+    public float judgmentLineY = -300f; 
+
+    [Header("Khoảng cách phán xét")]
+    public float perfectDistance = 30f;  
+    public float greatDistance = 80f;    
+    public float coolDistance = 150f;    
+
+    [Header("Hình ảnh ngẫu nhiên (Kéo thả icon vào đây)")]
+    public Sprite[] randomIcons; 
 
     private bool isProcessed = false;
-    private RectTransform rectTransform; // Thêm dòng này
+    private RectTransform rectTransform;
 
     void Awake()
     {
-        rectTransform = GetComponent<RectTransform>(); // Lấy Rect để tính mép dưới
+        rectTransform = GetComponent<RectTransform>();
         Image img = GetComponent<Image>();
-        if (img != null) img.raycastTarget = false;
+        
+        if (img != null) 
+        {
+            img.raycastTarget = false;
+
+            if (randomIcons != null && randomIcons.Length > 0)
+            {
+                int randomIndex = Random.Range(0, randomIcons.Length);
+                img.sprite = randomIcons[randomIndex];
+                img.preserveAspect = true; 
+            }
+        }
     }
 
     void Update()
@@ -27,33 +45,74 @@ public class NoteTile : MonoBehaviour
 
         transform.Translate(Vector3.down * fallSpeed * Time.deltaTime);
 
-        // Chờ Tâm nốt rớt hẳn qua đáy màn hình mới hủy (để chắc chắn nốt đã bay qua)
-        if (transform.localPosition.y < hitZoneBottom - 100f && !isProcessed)
+        if (transform.localPosition.y < judgmentLineY - coolDistance - 50f && !isProcessed)
         {
             MissNote();
         }
     }
 
-    // ĐÃ SỬA: Tính toán dựa vào Mép Dưới của nốt
     public bool IsInHitZone()
     {
-        // Lấy tọa độ Y trừ đi một nửa chiều cao -> Ra điểm dưới cùng của nốt
-        float bottomEdgeY = transform.localPosition.y - (rectTransform.rect.height * rectTransform.pivot.y);
-        
-        return bottomEdgeY <= hitZoneTop && bottomEdgeY >= hitZoneBottom;
+        float distance = Mathf.Abs(transform.localPosition.y - judgmentLineY);
+        return distance <= coolDistance;
     }
 
     public void HitNote()
     {
         if (isProcessed) return;
         isProcessed = true;
-        Debug.Log($"[SUCCESS] Ấn nốt ngắn - Làn {laneIndex}");
+
+        float distance = Mathf.Abs(transform.localPosition.y - judgmentLineY);
+        string judgmentResult = "";
+
+        if (distance <= perfectDistance)
+        {
+            judgmentResult = "Perfect";
+        }
+        else if (distance <= greatDistance)
+        {
+            judgmentResult = "Great";
+        }
+        else if (distance <= coolDistance)
+        {
+            judgmentResult = "Cool";
+        }
+        else
+        {
+            judgmentResult = "Miss";
+        }
+
+        // 1. Gọi UI hiển thị chữ
+        if (JudgmentUIManager.Instance != null)
+        {
+            JudgmentUIManager.Instance.ShowJudgment(judgmentResult);
+        }
+
+        // 2. Ghi nhận Combo & Score vào RhythmInputManager
+        if (RhythmInputManager.Instance != null)
+        {
+            RhythmInputManager.Instance.RegisterHit(judgmentResult);
+        }
+
+        Debug.Log($"[{judgmentResult}] Ấn nốt ngắn - Làn {laneIndex}");
         Destroy(gameObject);
     }
 
     private void MissNote()
     {
+        if (isProcessed) return;
         isProcessed = true;
+
+        if (JudgmentUIManager.Instance != null)
+        {
+            JudgmentUIManager.Instance.ShowJudgment("Miss");
+        }
+
+        if (RhythmInputManager.Instance != null)
+        {
+            RhythmInputManager.Instance.RegisterHit("Miss");
+        }
+
         Debug.Log($"[MISS] Trượt nốt ngắn - Làn {laneIndex}");
         Destroy(gameObject);
     }

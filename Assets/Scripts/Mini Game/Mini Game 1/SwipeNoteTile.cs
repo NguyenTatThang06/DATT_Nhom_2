@@ -11,12 +11,13 @@ public class SwipeNoteTile : MonoBehaviour
     public Color normalColor = Color.white;
     public Color holdColor = new Color(0.65f, 0.15f, 0.95f, 1f); 
 
-    [Header("Vùng Phán Xét")]
-    public float hitZoneTop = -150f;
-    public float hitZoneBottom = -450f;
-    
-    [Tooltip("Vạch chuẩn để tính điểm (Nằm giữa Hit Zone)")]
+    [Header("Tâm Timing Zone (Thay đổi tùy UI của bro)")]
     public float judgmentLineY = -300f; 
+
+    [Header("Khoảng cách phán xét (Dùng lúc BẮT ĐẦU bấm)")]
+    public float perfectDistance = 30f;  
+    public float greatDistance = 80f;    
+    public float coolDistance = 150f;    
 
     [Header("Tỉ lệ hoàn thành (0.85 = Đuôi nốt chạy qua 85% là mất)")]
     [Range(0.5f, 1f)]
@@ -44,19 +45,14 @@ public class SwipeNoteTile : MonoBehaviour
     {
         if (isProcessed) return;
 
-        // Cho nốt rớt xuống đều đặn
         transform.Translate(Vector3.down * fallSpeed * Time.deltaTime);
 
-        // Lấy tọa độ Đuôi nốt (mép trên cùng đang trôi xuống)
         float topEdgeY = transform.localPosition.y + (rectTransform.rect.height * (1f - rectTransform.pivot.y));
 
-        // NẾU BRO ĐANG ĐÈ PHÍM
         if (isHolding)
         {
-            // Tính mốc 85%: Khi đuôi nốt chỉ còn cách vạch chuẩn 15% chiều dài nốt
             float targetY = judgmentLineY + (rectTransform.rect.height * (1f - completionThreshold));
 
-            // Đuôi nốt vừa lọt qua mốc 85% -> LẬP TỨC NỔ SUCCESS!
             if (topEdgeY <= targetY)
             {
                 CompleteNote();
@@ -64,19 +60,17 @@ public class SwipeNoteTile : MonoBehaviour
             }
         }
 
-        // --- ĐOẠN CHECK TRƯỢT ---
-        // Nếu đuôi nốt trôi qua hẳn xuống tít dưới mà bro không đè phím -> Miss
-        if (topEdgeY < hitZoneBottom - 200f)
+        if (topEdgeY < judgmentLineY - coolDistance - 100f)
         {
-             MissNote(); 
+            MissNote(); 
         }
     }
 
     public bool IsInHitZone()
     {
-        // Tính mép dưới cùng (đầu nốt) lọt vào khoảng -150 đến -450 thì cho bấm
         float bottomEdgeY = transform.localPosition.y - (rectTransform.rect.height * rectTransform.pivot.y);
-        return bottomEdgeY <= hitZoneTop && bottomEdgeY >= hitZoneBottom;
+        float distance = Mathf.Abs(bottomEdgeY - judgmentLineY);
+        return distance <= coolDistance;
     }
 
     public void StartHolding()
@@ -84,6 +78,35 @@ public class SwipeNoteTile : MonoBehaviour
         if (isProcessed) return;
         isHolding = true;
         if (noteImage != null) noteImage.color = holdColor;
+
+        float bottomEdgeY = transform.localPosition.y - (rectTransform.rect.height * rectTransform.pivot.y);
+        float distance = Mathf.Abs(bottomEdgeY - judgmentLineY);
+        string judgmentResult = "";
+
+        if (distance <= perfectDistance) judgmentResult = "Perfect";
+        else if (distance <= greatDistance) judgmentResult = "Great";
+        else if (distance <= coolDistance) judgmentResult = "Cool";
+        else judgmentResult = "Miss";
+
+        if (judgmentResult == "Miss")
+        {
+            MissNote();
+            return;
+        }
+
+        // Gọi UI phán xét
+        if (JudgmentUIManager.Instance != null)
+        {
+            JudgmentUIManager.Instance.ShowJudgment(judgmentResult);
+        }
+
+        // Ghi nhận phát đập đầu tiên của nốt dài
+        if (RhythmInputManager.Instance != null)
+        {
+            RhythmInputManager.Instance.RegisterHit(judgmentResult);
+        }
+
+        Debug.Log($"[{judgmentResult}] Bắt đầu nốt dài - Làn {laneIndex}");
     }
 
     public void StopHolding()
@@ -91,22 +114,45 @@ public class SwipeNoteTile : MonoBehaviour
         if (isHolding && !isProcessed)
         {
             isHolding = false;
-            
-            // Bro lỡ nhả tay giữa chừng TRƯỚC KHI nốt chạy đủ 85% -> Chém Miss luôn
             MissNote(); 
         }
     }
 
     private void CompleteNote()
     {
+        if (isProcessed) return;
         isProcessed = true;
-        Debug.Log($"[SUCCESS] Đã giữ qua 85% nốt dài - Làn {laneIndex}");
+
+        if (JudgmentUIManager.Instance != null)
+        {
+            JudgmentUIManager.Instance.ShowJudgment("Perfect");
+        }
+
+        // Thưởng thêm 1 Perfect khi giữ hết chiều dài nốt
+        if (RhythmInputManager.Instance != null)
+        {
+            RhythmInputManager.Instance.RegisterHit("Perfect");
+        }
+
+        Debug.Log($"[HOÀN THÀNH] Nốt dài - Làn {laneIndex}");
         Destroy(gameObject);
     }
 
     private void MissNote()
     {
+        if (isProcessed) return;
         isProcessed = true;
+
+        if (JudgmentUIManager.Instance != null)
+        {
+            JudgmentUIManager.Instance.ShowJudgment("Miss");
+        }
+
+        if (RhythmInputManager.Instance != null)
+        {
+            RhythmInputManager.Instance.RegisterHit("Miss");
+        }
+
         Debug.Log($"[MISS] Trượt nốt dài - Làn {laneIndex}");
         Destroy(gameObject);
     }

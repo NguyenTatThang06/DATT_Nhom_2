@@ -24,7 +24,6 @@ public class NoteSpawner : MonoBehaviour
     public float fallSpeed = 600f; // Tốc độ rơi chung
 
     private bool isGameActive = false; 
-    // Đã đổi thành SongNoteData
     private List<SongNoteData> pendingNotes = new List<SongNoteData>(); 
     private float musicStartTime; 
 
@@ -55,7 +54,6 @@ public class NoteSpawner : MonoBehaviour
         
         if (currentSong.noteChartJson != null)
         {
-            // Đã đổi thành SongBeatmapJsonData
             SongBeatmapJsonData jsonData = JsonUtility.FromJson<SongBeatmapJsonData>(currentSong.noteChartJson.text);
             if (jsonData != null && jsonData.notes != null)
             {
@@ -67,7 +65,6 @@ public class NoteSpawner : MonoBehaviour
             pendingNotes.AddRange(currentSong.notes);
         }
 
-        // Sắp xếp nốt theo thời gian
         pendingNotes.Sort((a, b) => a.hitTime.CompareTo(b.hitTime));
     }
 
@@ -96,9 +93,7 @@ public class NoteSpawner : MonoBehaviour
     {
         if (audioSource != null) audioSource.Play();
         
-        // Bro có thể thêm/bớt số này (ví dụ: 0.2f hoặc -0.2f) nếu thấy nốt sinh ra không khớp nhạc
         float audioOffset = 0.0f; 
-        
         musicStartTime = Time.time + audioOffset;
         isGameActive = true; 
     }
@@ -119,9 +114,7 @@ public class NoteSpawner : MonoBehaviour
 
         while (pendingNotes.Count > 0)
         {
-            // Đã đổi thành SongNoteData
             SongNoteData nextNote = pendingNotes[0];
-            
             float requiredSpawnTime = nextNote.hitTime - timeToFall;
 
             if (currentMusicTime >= requiredSpawnTime)
@@ -135,14 +128,20 @@ public class NoteSpawner : MonoBehaviour
             }
         }
 
-        if (!audioSource.isPlaying && pendingNotes.Count == 0)
+        // KHI BÀI NHẠC KẾT THÚC -> TRAO BUFF CHO NÔNG TRẠI
+        if (!audioSource.isPlaying && pendingNotes.Count == 0 && isGameActive)
         {
             isGameActive = false;
+
+            if (RhythmInputManager.Instance != null)
+            {
+                RhythmInputManager.Instance.EvaluateAndApplyBuff();
+            }
+
             Invoke("CloseMiniGame", 2f);
         }
     }
 
-    // Đã đổi thành SongNoteData
     private void SpawnNoteFromData(SongNoteData data)
     {
         if (data.lane < 0 || data.lane >= lanes.Length) return;

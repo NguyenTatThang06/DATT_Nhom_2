@@ -37,7 +37,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 220, y: 300}
+  m_SizeDelta: {x: 200, y: 200}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &460824672939280541
 CanvasRenderer:
@@ -135,5 +135,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NoteTile
   fallSpeed: 500
   laneIndex: 0
-  hitZoneTop: -250
-  hitZoneBottom: -450
+  judgmentLineY: -300
+  perfectDistance: 30
+  greatDistance: 80
+  coolDistance: 150
+  randomIcons:
+  - {fileID: -4990420674976126775, guid: 662ca9098dd537847b8430fc39c5d8cf, type: 3}
+  - {fileID: -4438150663761175254, guid: 3a49a1d74a28a77498abcab0615ce70c, type: 3}
