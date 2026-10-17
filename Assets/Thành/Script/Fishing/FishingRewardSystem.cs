@@ -4,6 +4,9 @@ public class FishingRewardSystem : MonoBehaviour
 {
     private FishingMinigameUI minigameUI;
     private Sprite rewardItemIcon;
+    private Sprite rareRewardItemIcon;
+    private Sprite epicRewardItemIcon;
+    private Sprite legendRewardItemIcon;
     private Vector2 fillDurationRange;
     private Vector2 nextTargetDelayRange;
     private Vector2Int requiredAttemptsRange;
@@ -16,6 +19,9 @@ public class FishingRewardSystem : MonoBehaviour
     public void Initialize(
         FishingMinigameUI ui,
         Sprite itemIcon,
+        Sprite rareItemIcon,
+        Sprite epicItemIcon,
+        Sprite legendItemIcon,
         Vector2 targetDurationRange,
         Vector2 spawnDelayRange,
         Vector2Int attemptRange,
@@ -26,6 +32,9 @@ public class FishingRewardSystem : MonoBehaviour
     {
         minigameUI = ui;
         rewardItemIcon = itemIcon;
+        rareRewardItemIcon = rareItemIcon;
+        epicRewardItemIcon = epicItemIcon;
+        legendRewardItemIcon = legendItemIcon;
         fillDurationRange = targetDurationRange;
         nextTargetDelayRange = spawnDelayRange;
         requiredAttemptsRange = attemptRange;
@@ -70,8 +79,30 @@ public class FishingRewardSystem : MonoBehaviour
             rarity = guaranteedRarity;
         }
 
-        minigameUI.ShowReward("BẠN ĐÃ CÂU ĐƯỢC!", rewardItemIcon, rarity, GetRarityColor(rarity));
+        minigameUI.ShowReward("BẠN ĐÃ CÂU ĐƯỢC!", GetRewardItemIcon(rarity), rarity, GetRarityColor(rarity));
         revealElapsed = 0f;
+    }
+
+    private Sprite GetRewardItemIcon(string rarity)
+    {
+        Sprite rarityIcon;
+        switch (rarity)
+        {
+            case "RARE":
+                rarityIcon = rareRewardItemIcon;
+                break;
+            case "EPIC":
+                rarityIcon = epicRewardItemIcon;
+                break;
+            case "LEGEND":
+                rarityIcon = legendRewardItemIcon;
+                break;
+            default:
+                rarityIcon = rewardItemIcon;
+                break;
+        }
+
+        return rarityIcon != null ? rarityIcon : rewardItemIcon;
     }
 
     public void UpdateReveal(float deltaTime)
