@@ -10,6 +10,9 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     [SerializeField] private Transform progressParent;
     [SerializeField] private Image progressStepPrefab;
 
+    [SerializeField] private Sprite progressImage1;
+    [SerializeField] private Sprite progressImage2;
+
     private Image[] progressSteps;
     private Vector2 startPosition;
 
@@ -28,6 +31,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public Canvas feedbackCanvas;
     public AudioSource audioSource;
     public AudioSource chopSound;
+    public Transform tree;
 
     // 12 nhịp
     private float[] swipeTimes =
@@ -136,6 +140,9 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             // Phát tiếng chặt cây
             chopSound.Play();
 
+            // Rung cây
+            StartCoroutine(ShakeTree());
+
             // Tăng progress
             currentIndex++;
 
@@ -175,6 +182,9 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
                 progressStepPrefab,
                 progressParent
             );
+
+            // Phóng to progress lên 1.3 lần
+            progressSteps[i].transform.localScale = Vector3.one * 1.3f;
         }
 
         UpdateProgress();
@@ -189,16 +199,18 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         {
             if (i < currentIndex)
             {
-                // Đã vuốt đúng → phóng to + màu đen
-                progressSteps[i].transform.localScale = Vector3.one * 1.2f;
-                progressSteps[i].color = Color.black;
+                // Đã vuốt đúng → Image 2
+                progressSteps[i].sprite = progressImage2;
             }
             else
             {
-                // Chưa vuốt → kích thước bình thường + màu trắng
-                progressSteps[i].transform.localScale = Vector3.one;
-                progressSteps[i].color = Color.white;
+                // Chưa vuốt → Image 1
+                progressSteps[i].sprite = progressImage1;
             }
+
+            // Không đổi màu/scale nữa
+            progressSteps[i].color = Color.white;
+            progressSteps[i].transform.localScale = Vector3.one;
         }
     }
 
@@ -282,5 +294,21 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
                 directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 90);
                 break;
         }
+    }
+
+    private IEnumerator ShakeTree()
+    {
+        Quaternion originalRotation = tree.localRotation;
+
+        tree.localRotation = Quaternion.Euler(0, 0, 5f);
+        yield return new WaitForSeconds(0.05f);
+
+        tree.localRotation = Quaternion.Euler(0, 0, -5f);
+        yield return new WaitForSeconds(0.05f);
+
+        tree.localRotation = Quaternion.Euler(0, 0, 3f);
+        yield return new WaitForSeconds(0.05f);
+
+        tree.localRotation = originalRotation;
     }
 }
