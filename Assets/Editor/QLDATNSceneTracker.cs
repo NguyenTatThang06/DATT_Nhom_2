@@ -36,7 +36,9 @@ namespace QLDATN.ProjectTracker
         private const double HeartbeatSeconds = 30.0;
         private const double GitRefreshSeconds = 60.0;
         private const double RecentSourceActivitySeconds = 90.0;
-        private const string ClientVersion = "qldatn-unity-3.12.0";
+        private const double ActiveEditingWindowSeconds = 90.0;
+        private const double IdleTimeoutSeconds = 180.0;
+        private const string ClientVersion = "qldatn-unity-3.13.0";
         private static readonly string PendingUpdatePreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xb6,0xb4,0x45,0x41,0x41,0x51,0x42,0x71,0x7b,0x76,0x78,0x14,0x02}, 0x4b);
         private const int MaximumOfflinePayloads = 50;
         private const string TrackerFileName = "QLDATNSceneTracker.cs";
@@ -437,6 +439,9 @@ namespace QLDATN.ProjectTracker
         private static double _lastHeartbeat;
         private static double _lastGitRefresh = -GitRefreshSeconds;
         private static double _lastSourceActivity = -RecentSourceActivitySeconds;
+        private static double _lastInteractionAt;
+        private static double _lastEditActionAt = -ActiveEditingWindowSeconds;
+        private static bool _lastKnownFocused = true;
         private static long _lastSequence;
         private static bool _updateCompilationFailed;
         private static bool _gitRefreshInFlight;
@@ -451,11 +456,18 @@ namespace QLDATN.ProjectTracker
         {
             ScheduleBranchRecoveryCache();
             RestorePendingPayloads();
+            _lastInteractionAt = EditorApplication.timeSinceStartup;
+            _lastKnownFocused = IsEditorFocused();
             EditorApplication.update += OnEditorUpdate;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            EditorApplication.hierarchyChanged += OnHierarchyChanged;
             EditorSceneManager.sceneOpened += OnSceneChanged;
             EditorSceneManager.sceneClosed += OnSceneClosed;
             EditorSceneManager.sceneSaved += OnSceneSaved;
+            Undo.postprocessModifications += OnPostprocessModifications;
+            Undo.undoRedoPerformed += OnUndoRedoPerformed;
+            Selection.selectionChanged += OnSelectionChanged;
+            SceneView.duringSceneGui += OnDuringSceneGui;
             CompilationPipeline.compilationStarted += OnCompilationStarted;
             CompilationPipeline.compilationFinished += OnCompilationFinished;
             CompilationPipeline.assemblyCompilationFinished += OnAssemblyCompilationFinished;
@@ -468,6 +480,7 @@ namespace QLDATN.ProjectTracker
                 RefreshState(false);
                 RequestGitRefresh();
                 _lastKnownDirty = _isDirty;
+                _lastKnownFocused = IsEditorFocused();
                 QueueSend(CurrentStatus());
             };
         }
@@ -495,10 +508,25 @@ namespace QLDATN.ProjectTracker
                 
                 QueueSend(CurrentStatus(), "ASSETS_CHANGED", 1);
             }
+            var focusedNow = IsEditorFocused();
+            if (focusedNow != _lastKnownFocused)
+            {
+                _lastKnownFocused = focusedNow;
+                if (focusedNow)
+                {
+                    RecordEditorInteraction(false);
+                }
+            }
+
             var active = EditorSceneManager.GetActiveScene();
             var dirtyNow = active.IsValid() && active.isDirty;
             if (dirtyNow != _lastKnownDirty)
             {
+                if (dirtyNow && !_lastKnownDirty)
+                {
+                    
+                    RecordEditorInteraction(true);
+                }
                 RefreshState(false);
                 _lastKnownDirty = _isDirty;
                 _lastHeartbeat = EditorApplication.timeSinceStartup;
@@ -512,8 +540,70 @@ namespace QLDATN.ProjectTracker
             QueueSend(CurrentStatus());
         }
 
+        private static void RecordEditorInteraction(bool isEditAction)
+        {
+            var now = EditorApplication.timeSinceStartup;
+            _lastInteractionAt = now;
+            if (isEditAction)
+            {
+                _lastEditActionAt = now;
+            }
+        }
+
+        private static UndoPropertyModification[] OnPostprocessModifications(
+            UndoPropertyModification[] modifications
+        )
+        {
+            if (modifications != null && modifications.Length > 0)
+            {
+                RecordEditorInteraction(true);
+            }
+            return modifications;
+        }
+
+        private static void OnUndoRedoPerformed()
+        {
+            RecordEditorInteraction(true);
+        }
+
+        private static void OnHierarchyChanged()
+        {
+            if (!EditorApplication.isPlayingOrWillChangePlaymode && IsEditorFocused())
+            {
+                RecordEditorInteraction(true);
+            }
+        }
+
+        private static void OnSelectionChanged()
+        {
+            if (IsEditorFocused())
+            {
+                RecordEditorInteraction(false);
+            }
+        }
+
+        private static void OnDuringSceneGui(SceneView _sceneView)
+        {
+            var evt = Event.current;
+            if (evt == null) return;
+            var type = evt.type;
+            if (
+                type == EventType.MouseDown
+                || type == EventType.MouseDrag
+                || type == EventType.KeyDown
+                || type == EventType.ScrollWheel
+                || type == EventType.DragPerform
+                || type == EventType.ExecuteCommand
+            )
+            {
+                var isPaintOrDrag = type == EventType.MouseDrag || type == EventType.DragPerform;
+                RecordEditorInteraction(isPaintOrDrag);
+            }
+        }
+
         private static void OnSceneChanged(Scene _sceneValue, OpenSceneMode _mode)
         {
+            RecordEditorInteraction(false);
             RefreshState(false);
             _lastKnownDirty = _isDirty;
             QueueSend(CurrentStatus());
@@ -532,6 +622,7 @@ namespace QLDATN.ProjectTracker
 
         private static void OnSceneSaved(Scene _sceneValue)
         {
+            RecordEditorInteraction(true);
             RefreshState(false);
             _lastKnownDirty = _isDirty;
             QueueSend(CurrentStatus(), "SCENE_SAVED", 1);
@@ -540,6 +631,7 @@ namespace QLDATN.ProjectTracker
 
         private static void OnPlayModeStateChanged(PlayModeStateChange state)
         {
+            RecordEditorInteraction(false);
             RefreshState(false);
             if (state == PlayModeStateChange.EnteredPlayMode)
             {
@@ -1021,9 +1113,13 @@ namespace QLDATN.ProjectTracker
             if (_isBuilding) return "BUILDING";
             if (EditorApplication.isCompiling) return "COMPILING";
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "PLAYING";
-            if (_isDirty || HasRecentSourceActivity()) return "EDITING";
+            if (HasRecentEditActivity() || HasRecentSourceActivity()) return "EDITING";
+            if (IsEditorIdle())
+            {
+                return IsEditorFocused() ? "IDLE" : "BACKGROUND";
+            }
             if (!IsEditorFocused()) return "BACKGROUND";
-            if (_uncommittedFiles > 0) return "UNCOMMITTED";
+            if (_uncommittedFiles > 0 || _isDirty) return "UNCOMMITTED";
             return string.IsNullOrEmpty(_scene) ? "SAFE" : "VIEWING";
         }
 
@@ -1032,9 +1128,16 @@ namespace QLDATN.ProjectTracker
             if (_isBuilding) return "Đang build";
             if (EditorApplication.isCompiling) return "Đang biên dịch";
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "Đang chạy Play Mode";
-            if (_isDirty) return "Đang chỉnh sửa scene";
+            if (HasRecentEditActivity()) return "Đang chỉnh sửa scene";
             if (HasRecentSourceActivity()) return "Source/asset vừa được thay đổi";
+            if (IsEditorIdle())
+            {
+                return IsEditorFocused()
+                    ? "Không có tương tác (Anti-AFK)"
+                    : "Unity Editor chạy nền";
+            }
             if (!IsEditorFocused()) return "Unity Editor chạy nền";
+            if (_isDirty) return "Scene có thay đổi chưa lưu";
             return string.IsNullOrEmpty(_scene) ? "Unity Editor" : "Đang xem scene";
         }
 
@@ -1044,15 +1147,33 @@ namespace QLDATN.ProjectTracker
             if (EditorApplication.isCompiling) return "COMPILE";
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "PLAY";
             if (EditorApplication.isPaused) return "PAUSED";
-            if (_isDirty || HasRecentSourceActivity()) return "EDIT";
-            if (!IsEditorFocused()) return "BACKGROUND";
+            if (HasRecentEditActivity() || HasRecentSourceActivity()) return "EDIT";
+            if (IsEditorIdle() || !IsEditorFocused()) return "BACKGROUND";
             return "EDIT";
+        }
+
+        private static bool HasRecentEditActivity()
+        {
+            return EditorApplication.timeSinceStartup - _lastEditActionAt
+                <= ActiveEditingWindowSeconds;
         }
 
         private static bool HasRecentSourceActivity()
         {
             return EditorApplication.timeSinceStartup - _lastSourceActivity
                 <= RecentSourceActivitySeconds;
+        }
+
+        private static int GetIdleSeconds()
+        {
+            var lastActive = Math.Max(_lastInteractionAt, Math.Max(_lastEditActionAt, _lastSourceActivity));
+            var elapsed = EditorApplication.timeSinceStartup - lastActive;
+            return elapsed > 0 ? (int)Math.Floor(elapsed) : 0;
+        }
+
+        private static bool IsEditorIdle()
+        {
+            return GetIdleSeconds() >= (int)IdleTimeoutSeconds;
         }
 
         private static bool IsEditorFocused()
@@ -1097,6 +1218,8 @@ namespace QLDATN.ProjectTracker
                     graphicsDevice = SystemInfo.graphicsDeviceName,
                     graphicsMemoryMb = SystemInfo.graphicsMemorySize,
                     editorFocused = IsEditorFocused(),
+                    idleSeconds = GetIdleSeconds(),
+                    isAfk = status == "IDLE",
                     aiAgentDetected = agentScan.detected,
                     aiAgentName = agentScan.name,
                     aiAgentFootprint = agentScan.footprint,
@@ -1458,6 +1581,7 @@ namespace QLDATN.ProjectTracker
             var count = importedAssets.Length + deletedAssets.Length + movedAssets.Length;
             if (count <= 0) return;
             _lastSourceActivity = EditorApplication.timeSinceStartup;
+            RecordEditorInteraction(true);
             _pendingAssetChanges += count;
             _assetFlushAt = EditorApplication.timeSinceStartup + 2.0;
             QueueLiveActivityBatch("UNITY_ASSET_CHANGED", importedAssets);
@@ -1876,6 +2000,8 @@ namespace QLDATN.ProjectTracker
             public string graphicsDevice;
             public int graphicsMemoryMb;
             public bool editorFocused;
+            public int idleSeconds;
+            public bool isAfk;
             public bool aiAgentDetected;
             public string aiAgentName;
             public string aiAgentFootprint;

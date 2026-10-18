@@ -24,6 +24,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     private int currentIndex = 0;
     private bool isCompleted = false;
     public TreeMinigame treeMinigame;
+    public TreeInteract treeInteract;
 
     public GameObject feedbackPrefab;
     public Transform feedbackSpawnPoint;
@@ -32,6 +33,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public AudioSource audioSource;
     public AudioSource chopSound;
     public Transform tree;
+    
 
     // 12 nhịp
     private float[] swipeTimes =
@@ -53,6 +55,9 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     private int beatIndex = 0;
     private float currentBeatTime = 0f;
     private bool canSwipe = false;
+
+    private bool isFalling = false;
+    
 
 
     void ShowFeedback(string result)
@@ -148,12 +153,15 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
             UpdateProgress();
 
-            // Đủ 12 nhịp
-            if (currentIndex >= swipeTimes.Length)
+            // Đủ 5 lần PERFECT
+            if (currentIndex >= 5)
             {
                 isCompleted = true;
+                isFalling = true;
 
-                Debug.Log("HOÀN THÀNH MINIGAME!");
+                Debug.Log("ĐỦ 5 PERFECT - CÂY ĐANG ĐỔ!");
+
+                StartCoroutine(FallTree());
             }
         }
         else
@@ -227,7 +235,8 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             {
                 currentBeatTime = swipeTimes[beatIndex];
 
-                string currentDirection = directions[beatIndex % directions.Length];
+                string currentDirection =
+                    directions[beatIndex % directions.Length];
 
                 UpdateDirectionImage(currentDirection);
                 directionImage.gameObject.SetActive(true);
@@ -240,10 +249,17 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             yield return null;
         }
 
-        // Chờ nhạc chạy hết
+        // Nếu đã đủ 5 PERFECT
+        // thì FallTree() sẽ tự đóng minigame
+        if (isFalling)
+        {
+            yield break;
+        }
+
+        // Chưa đủ 5 PERFECT
+        // → chờ nhạc hết
         yield return new WaitUntil(() => !audioSource.isPlaying);
 
-        // Tắt minigame
         treeMinigame.CloseMinigame();
     }
 
@@ -258,7 +274,10 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         currentBeatTime = 0f;
         canSwipe = false;
         isCompleted = false;
+        isFalling = false;
         currentIndex = 0;
+
+        // tree.gameObject.SetActive(true);
 
         // Tạo lại đúng 12 progress
         CreateProgress();
@@ -310,5 +329,53 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         yield return new WaitForSeconds(0.05f);
 
         tree.localRotation = originalRotation;
+    }
+
+    private IEnumerator FallTree()
+    {
+        // Chờ một chút sau lần chặt thứ 5
+        yield return new WaitForSeconds(0.2f);
+
+        // Lấy góc hiện tại của cây
+        Quaternion startRotation = tree.localRotation;
+
+        // Đổ cây 90 độ
+        Quaternion endRotation =
+            startRotation * Quaternion.Euler(0, 0, 90f);
+
+        // Thời gian cây đổ
+        float duration = 1.5f;
+        float elapsed = 0f;
+
+        // Từ từ đổ cây
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+
+            float t = Mathf.Clamp01(elapsed / duration);
+
+            // Làm chuyển động mượt
+            t = Mathf.SmoothStep(0f, 1f, t);
+
+            tree.localRotation =
+                Quaternion.Slerp(startRotation, endRotation, t);
+
+            yield return null;
+        }
+
+        // Đảm bảo cây nằm hẳn
+        tree.localRotation = endRotation;
+
+        // Cho cây biến mất
+        tree.gameObject.SetActive(false);
+
+        // Đóng minigame
+        treeMinigame.CloseMinigame();
+
+        // TẮT NÚT CHẶT SAU CÙNG
+        if (treeInteract != null)
+        {
+            treeInteract.TreeIsCutDown();
+        }
     }
 }
