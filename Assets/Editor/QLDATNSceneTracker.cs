@@ -36,10 +36,14 @@ namespace QLDATN.ProjectTracker
         private const double HeartbeatSeconds = 30.0;
         private const double GitRefreshSeconds = 60.0;
         private const double RecentSourceActivitySeconds = 45.0;
-        private const double ActiveEditingWindowSeconds = 25.0;
+        private const double ActiveEditingWindowSeconds = 35.0;
         private const double IdleTimeoutSeconds = 180.0;
-        private const string ClientVersion = "qldatn-unity-3.14.3";
+        private const string ClientVersion = "qldatn-unity-3.14.4";
         private static readonly string PendingUpdatePreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xb6,0xb4,0x45,0x41,0x41,0x51,0x42,0x71,0x7b,0x76,0x78,0x14,0x02}, 0x4b);
+        private const string SessionLastInteractionKey = "QLDATN_TRACKER_LAST_INTERACTION";
+        private const string SessionLastEditActionKey = "QLDATN_TRACKER_LAST_EDIT_ACTION";
+        private const string SessionLastSourceActivityKey = "QLDATN_TRACKER_LAST_SOURCE_ACTIVITY";
+        private const string SessionEditBurstCountKey = "QLDATN_TRACKER_EDIT_BURST_COUNT";
         private const int MaximumOfflinePayloads = 50;
         private const string TrackerFileName = "QLDATNSceneTracker.cs";
         private static readonly string BranchRecoveryHookMarker = _D(new byte[]{0x68,0x72,0x08,0x2c,0x23,0x2f,0x21,0x32,0xdc,0xdf,0xdf,0xd1,0xcb,0xff,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xbc,0xa9,0x55,0x57,0x4c,0x5e,0x58,0x67,0x60,0x7d,0x6c,0x14}, 0x4b);
@@ -445,6 +449,8 @@ namespace QLDATN.ProjectTracker
         private static double _lastBurstIncrementAt = -ActiveEditingWindowSeconds;
         private static int _recentEditBurstCount;
         private static bool _lastKnownFocused = true;
+        private static EditorWindow _lastFocusedWindow;
+        private static EditorWindow _lastMouseOverWindow;
         private static long _lastSequence;
         private static bool _updateCompilationFailed;
         private static bool _gitRefreshInFlight;
@@ -459,8 +465,16 @@ namespace QLDATN.ProjectTracker
         {
             ScheduleBranchRecoveryCache();
             RestorePendingPayloads();
-            _lastInteractionAt = EditorApplication.timeSinceStartup;
+            var startupNow = EditorApplication.timeSinceStartup;
+            var savedInteraction = (double)SessionState.GetFloat(SessionLastInteractionKey, (float)startupNow);
+            var savedEditAction = (double)SessionState.GetFloat(SessionLastEditActionKey, (float)(-ActiveEditingWindowSeconds));
+            var savedSourceActivity = (double)SessionState.GetFloat(SessionLastSourceActivityKey, (float)(-RecentSourceActivitySeconds));
+            var savedBurstCount = SessionState.GetInt(SessionEditBurstCountKey, 0);
+            _lastInteractionAt = savedInteraction <= startupNow ? savedInteraction : startupNow;
             _lastRawInputAt = _lastInteractionAt;
+            _lastEditActionAt = savedEditAction <= startupNow ? savedEditAction : -ActiveEditingWindowSeconds;
+            _lastSourceActivity = savedSourceActivity <= startupNow ? savedSourceActivity : -RecentSourceActivitySeconds;
+            _recentEditBurstCount = savedBurstCount >= 0 ? savedBurstCount : 0;
             _lastKnownFocused = IsEditorFocused();
             EditorApplication.update += OnEditorUpdate;
             RegisterGlobalInputHandler();
@@ -469,6 +483,12 @@ namespace QLDATN.ProjectTracker
             EditorSceneManager.sceneOpened += OnSceneChanged;
             EditorSceneManager.sceneClosed += OnSceneClosed;
             EditorSceneManager.sceneSaved += OnSceneSaved;
+#if UNITY_2021_2_OR_NEWER
+            PrefabStage.prefabStageOpened += OnPrefabStageOpened;
+            PrefabStage.prefabStageClosing += OnPrefabStageClosing;
+            PrefabStage.prefabSaved += OnPrefabSaved;
+            PrefabStage.prefabStageDirtied += OnPrefabStageDirtied;
+#endif
             Undo.postprocessModifications += OnPostprocessModifications;
             Undo.undoRedoPerformed += OnUndoRedoPerformed;
             Selection.selectionChanged += OnSelectionChanged;
@@ -522,14 +542,29 @@ namespace QLDATN.ProjectTracker
                     RecordEditorInteraction(false);
                 }
             }
+            if (focusedNow)
+            {
+                var currentFocusedWindow = EditorWindow.focusedWindow;
+                var currentMouseOverWindow = EditorWindow.mouseOverWindow;
+                if (
+                    (currentFocusedWindow != null && !ReferenceEquals(currentFocusedWindow, _lastFocusedWindow))
+                    || (currentMouseOverWindow != null && !ReferenceEquals(currentMouseOverWindow, _lastMouseOverWindow))
+                )
+                {
+                    _lastFocusedWindow = currentFocusedWindow;
+                    _lastMouseOverWindow = currentMouseOverWindow;
+                    _lastRawInputAt = now;
+                    RecordEditorInteraction(false);
+                }
+            }
 
-            var active = EditorSceneManager.GetActiveScene();
-            var dirtyNow = active.IsValid() && active.isDirty;
+            var dirtyNow = IsSceneOrPrefabDirty();
             if (dirtyNow != _lastKnownDirty)
             {
                 if (dirtyNow && !_lastKnownDirty)
                 {
                     
+                    _recentEditBurstCount = Math.Max(2, _recentEditBurstCount + 1);
                     RecordEditorInteraction(true);
                 }
                 RefreshState(false);
@@ -563,6 +598,21 @@ namespace QLDATN.ProjectTracker
                     _lastBurstIncrementAt = now;
                 }
                 _lastEditActionAt = now;
+            }
+            PersistSessionActivityState();
+        }
+
+        private static void PersistSessionActivityState()
+        {
+            try
+            {
+                SessionState.SetFloat(SessionLastInteractionKey, (float)_lastInteractionAt);
+                SessionState.SetFloat(SessionLastEditActionKey, (float)_lastEditActionAt);
+                SessionState.SetFloat(SessionLastSourceActivityKey, (float)_lastSourceActivity);
+                SessionState.SetInt(SessionEditBurstCountKey, _recentEditBurstCount);
+            }
+            catch
+            {
             }
         }
 
@@ -626,7 +676,8 @@ namespace QLDATN.ProjectTracker
                 return modifications;
             }
             var now = EditorApplication.timeSinceStartup;
-            var hasRecentRawInput = now - _lastRawInputAt <= 3.0;
+            var hasRecentRawInput = now - _lastRawInputAt <= 5.0;
+            var editorFocused = IsEditorFocused();
             for (int i = 0; i < modifications.Length; i++)
             {
                 var prop = modifications[i].currentValue;
@@ -636,11 +687,13 @@ namespace QLDATN.ProjectTracker
                 }
                 var prev = modifications[i].previousValue;
                 var valueChanged =
-                    prev != null
-                    && (prev.value != prop.value || prev.objectReference != prop.objectReference);
-                if (hasRecentRawInput || (IsEditorFocused() && valueChanged))
+                    prev == null
+                    || prev.value != prop.value
+                    || prev.objectReference != prop.objectReference;
+                if (hasRecentRawInput || (editorFocused && valueChanged))
                 {
                     _lastRawInputAt = now;
+                    _recentEditBurstCount = Math.Max(2, _recentEditBurstCount + 1);
                     RecordEditorInteraction(true);
                     break;
                 }
@@ -660,11 +713,14 @@ namespace QLDATN.ProjectTracker
             if (
                 !EditorApplication.isPlayingOrWillChangePlaymode
                 && IsEditorFocused()
-                && EditorApplication.timeSinceStartup - _lastRawInputAt <= 2.0
             )
             {
-                var active = EditorSceneManager.GetActiveScene();
-                RecordEditorInteraction(active.IsValid() && active.isDirty);
+                var dirtyNow = IsSceneOrPrefabDirty();
+                if (dirtyNow)
+                {
+                    _recentEditBurstCount = Math.Max(2, _recentEditBurstCount + 1);
+                }
+                RecordEditorInteraction(dirtyNow);
             }
         }
 
@@ -695,8 +751,7 @@ namespace QLDATN.ProjectTracker
                 var isPrimaryPaintOrDrag =
                     (type == EventType.MouseDrag && evt.button == 0 && !evt.alt)
                     || type == EventType.DragPerform;
-                var activeScene = EditorSceneManager.GetActiveScene();
-                var sceneDirtyNow = _isDirty || (activeScene.IsValid() && activeScene.isDirty);
+                var sceneDirtyNow = _isDirty || IsSceneOrPrefabDirty();
                 RecordEditorInteraction(isPrimaryPaintOrDrag && sceneDirtyNow);
             }
         }
@@ -731,11 +786,66 @@ namespace QLDATN.ProjectTracker
             QueueLiveActivity("UNITY_SCENE_SAVED", _sceneValue.path);
         }
 
+#if UNITY_2021_2_OR_NEWER
+        private static void OnPrefabStageOpened(PrefabStage stage)
+        {
+            RecordEditorInteraction(false);
+            RefreshState(false);
+            _lastKnownDirty = _isDirty;
+            QueueSend(CurrentStatus());
+            if (stage != null && !string.IsNullOrEmpty(stage.assetPath))
+            {
+                QueueLiveActivity("UNITY_SCENE_OPENED", stage.assetPath);
+            }
+        }
+
+        private static void OnPrefabStageClosing(PrefabStage _stage)
+        {
+            EditorApplication.delayCall += () =>
+            {
+                RefreshState(false);
+                _lastKnownDirty = _isDirty;
+                QueueSend(CurrentStatus());
+            };
+        }
+
+        private static void OnPrefabStageDirtied(PrefabStage _stage)
+        {
+            _lastRawInputAt = EditorApplication.timeSinceStartup;
+            _recentEditBurstCount = Math.Max(2, _recentEditBurstCount + 1);
+            RecordEditorInteraction(true);
+            RefreshState(false);
+            _lastKnownDirty = _isDirty;
+        }
+
+        private static void OnPrefabSaved(GameObject _prefabContentsRoot)
+        {
+            _lastRawInputAt = EditorApplication.timeSinceStartup;
+            _recentEditBurstCount = Math.Max(2, _recentEditBurstCount + 1);
+            RecordEditorInteraction(true);
+            RefreshState(false);
+            _lastKnownDirty = _isDirty;
+            QueueSend(CurrentStatus(), "SCENE_SAVED", 1);
+            var stage = PrefabStageUtility.GetCurrentPrefabStage();
+            if (stage != null && !string.IsNullOrEmpty(stage.assetPath))
+            {
+                QueueLiveActivity("UNITY_SCENE_SAVED", stage.assetPath);
+            }
+        }
+#endif
+
         private static void OnPlayModeStateChanged(PlayModeStateChange state)
         {
             RecordEditorInteraction(false);
             RefreshState(false);
-            if (state == PlayModeStateChange.EnteredPlayMode)
+            if (state == PlayModeStateChange.ExitingEditMode)
+            {
+                if (HasRecentEditActivity() || HasRecentSourceActivity())
+                {
+                    QueueSend("EDITING");
+                }
+            }
+            else if (state == PlayModeStateChange.EnteredPlayMode)
             {
                 QueueSend("PLAYING", "PLAY_MODE_ENTERED");
             }
@@ -775,17 +885,39 @@ namespace QLDATN.ProjectTracker
             }
         }
 
+        private static bool IsSceneOrPrefabDirty()
+        {
+            var active = EditorSceneManager.GetActiveScene();
+            if (active.IsValid() && active.isDirty) return true;
+#if UNITY_2021_2_OR_NEWER
+            var prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
+            if (prefabStage != null && prefabStage.scene.IsValid() && prefabStage.scene.isDirty)
+            {
+                return true;
+            }
+#endif
+            return false;
+        }
+
         private static void RefreshState(bool refreshGit)
         {
             var active = EditorSceneManager.GetActiveScene();
-            _isDirty = active.IsValid() && active.isDirty;
-            _scene = !active.IsValid()
+            _isDirty = IsSceneOrPrefabDirty();
+            var activeContext = !active.IsValid()
                 ? ""
                 : !string.IsNullOrEmpty(active.path)
                     ? active.path
                     : !string.IsNullOrEmpty(active.name)
                         ? active.name
                         : "(Untitled Scene)";
+#if UNITY_2021_2_OR_NEWER
+            var prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
+            if (prefabStage != null && !string.IsNullOrEmpty(prefabStage.assetPath))
+            {
+                activeContext = prefabStage.assetPath;
+            }
+#endif
+            _scene = activeContext;
             if (refreshGit) RequestGitRefresh();
         }
 
