@@ -58,9 +58,16 @@ public class NewMonoBehaviourScript : MonoBehaviour
     [Tooltip("Image used for LEGEND rewards.")]
     [SerializeField] private Sprite legendRewardItemIcon;
 
+    [Header("Inventory reward")]
+    [SerializeField] private ItemData commonFishItemData;
+    [SerializeField] private ItemData rareFishItemData;
+    [SerializeField] private ItemData epicFishItemData;
+    [SerializeField] private ItemData legendFishItemData;
+
     private GameState state = GameState.WaitingForStart;
     private FishingMinigameUI minigameUI;
     private FishingRewardSystem rewardSystem;
+    private QuestEvent questEvent;
     private FishingMelodyPlayer melodyPlayer;
     private Vector3 originalCameraPosition;
     private Vector3 zoomFocusPosition;
@@ -98,6 +105,12 @@ public class NewMonoBehaviourScript : MonoBehaviour
 
         minigameUI = gameObject.AddComponent<FishingMinigameUI>();
         minigameUI.Initialize(rewardItemIcon);
+
+        questEvent = FindFirstObjectByType<QuestEvent>(FindObjectsInactive.Include);
+        if (questEvent == null)
+        {
+            Debug.LogError("Fishing minigame could not find a QuestEvent in the scene.", this);
+        }
 
         rewardSystem = gameObject.AddComponent<FishingRewardSystem>();
         rewardSystem.Initialize(
@@ -422,6 +435,25 @@ public class NewMonoBehaviourScript : MonoBehaviour
 
     private void ShowReward()
     {
+        FishingPuddle.Rarity caughtRarity = activePuddle != null
+            ? activePuddle.Grade
+            : FishingPuddle.Rarity.Common;
+        ItemData caughtFishItemData = GetFishItemData(caughtRarity);
+
+        if (caughtFishItemData == null)
+        {
+            Debug.LogError($"Assign an ItemData for {caughtRarity} fish on the fishing minigame component.", this);
+        }
+        else if (InventoryManager.Instance == null)
+        {
+            Debug.LogError("Fishing reward could not be added because no InventoryManager exists in the scene.", this);
+        }
+        else if (!InventoryManager.Instance.AddItem(caughtFishItemData, 1))
+        {
+            Debug.LogWarning("The caught fish could not be added to the inventory.", this);
+        }
+
+        questEvent?.RegisterSuccessfulCatch(caughtRarity);
         rewardSystem.ShowReward(
             attemptCount,
             goodCount,
@@ -442,6 +474,21 @@ public class NewMonoBehaviourScript : MonoBehaviour
             activePuddle = null;
         }
         state = GameState.ShowingReward;
+    }
+
+    private ItemData GetFishItemData(FishingPuddle.Rarity rarity)
+    {
+        switch (rarity)
+        {
+            case FishingPuddle.Rarity.Rare:
+                return rareFishItemData;
+            case FishingPuddle.Rarity.Epic:
+                return epicFishItemData;
+            case FishingPuddle.Rarity.Legend:
+                return legendFishItemData;
+            default:
+                return commonFishItemData;
+        }
     }
 
     private void ShowFailure()

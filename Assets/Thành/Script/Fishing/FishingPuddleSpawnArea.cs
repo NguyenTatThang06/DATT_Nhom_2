@@ -135,7 +135,7 @@ public class FishingPuddleSpawnArea : MonoBehaviour
         nextSpawnDelay = RandomRange(spawnIntervalRange);
     }
 
-    private FishingPuddle.Rarity GetRandomRarity()
+    public FishingPuddle.Rarity GetRandomRarity()
     {
         float roll = Random.Range(0f, GetTotalSpawnWeight());
         if (roll < commonSpawnWeight)
