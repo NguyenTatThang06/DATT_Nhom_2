@@ -5,6 +5,8 @@ public class MusicManager : MonoBehaviour
 {
     private AudioSource musicSource;
 
+    public double SongStartTime { get; private set; }
+
     private void Awake()
     {
         musicSource = GetComponent<AudioSource>();
@@ -12,6 +14,7 @@ public class MusicManager : MonoBehaviour
 
     private void Start()
     {
-        musicSource.Play();
+        SongStartTime = AudioSettings.dspTime + 0.2;
+        musicSource.PlayScheduled(SongStartTime);
     }
 }

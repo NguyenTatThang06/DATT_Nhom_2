@@ -16,7 +16,10 @@ public class ObjectManager : MonoBehaviour
     [SerializeField] private CircleNote movingCirclePrefab;
     [SerializeField] private RectTransform[] targetCircles;
     [SerializeField] private Transform[] spawnPoints;
-    [SerializeField] private float bpm = 120f;
+    [SerializeField] private float bpm = 60f;
+
+    [SerializeField, Range(0f, 0.5f)]
+    private float earlyOffset = 0.5f;
     [SerializeField, Min(1)] private int maxNotes = 10;
 
     
@@ -195,17 +198,69 @@ public class ObjectManager : MonoBehaviour
 
         judgementText.gameObject.SetActive(false);
     }
+    
+    // private IEnumerator SpawnNotesRoutine()
+    // {
+    //     MusicManager musicManager = FindFirstObjectByType<MusicManager>();
+
+    //     if (musicManager == null)
+    //     {
+    //         Debug.LogError("MusicManager not found!");
+    //         yield break;
+    //     }
+
+    //     double beatInterval = 60.0 / bpm;
+    //     double firstSpawnTime = musicManager.SongStartTime
+    //                             + 1.0
+    //                             - movingCirclePrefab.MoveTime;
+
+    //     while (AudioSettings.dspTime < firstSpawnTime)
+    //         yield return null;
+
+    //     for (int i = 0; i < maxNotes; i++)
+    //     {
+    //         SpawnNote(i);
+    //         currentIndex++;
+
+    //         double nextSpawnTime = firstSpawnTime
+    //                             + (i + 1) * beatInterval;
+
+    //         while (AudioSettings.dspTime < nextSpawnTime)
+    //             yield return null;
+    //     }
+
+    //     spawningFinished = true;
+    //     CheckGameFinished();
+    // }
+
     private IEnumerator SpawnNotesRoutine()
     {
+        // Wait until the music starts
+        MusicManager music = FindFirstObjectByType<MusicManager>();
+
+        if (music == null)
+            yield break;
+
+        yield return new WaitUntil(
+            () => AudioSettings.dspTime >= music.SongStartTime
+        );
+
+        // Skip the first beat
+        double nextBeatTime = music.SongStartTime + (60.0 / bpm) - earlyOffset;
+
         for (int i = 0; i < maxNotes; i++)
         {
+            while (AudioSettings.dspTime < nextBeatTime)
+                yield return null;
+
             SpawnNote(i);
             currentIndex++;
 
-            yield return new WaitForSeconds(60f / bpm);
+            nextBeatTime += 60.0 / bpm;
         }
 
         spawningFinished = true;
         CheckGameFinished();
     }
+
 }

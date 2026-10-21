@@ -13,6 +13,9 @@ public class CircleNote : MonoBehaviour
     [SerializeField] private Image glowImage;
     
     [SerializeField] private AudioClip harvestSound;
+    [SerializeField] private AudioSource sfxSource;
+
+    public float MoveTime => moveTime;
 
     private Vector3 glowStartScale;
 
@@ -33,12 +36,11 @@ public class CircleNote : MonoBehaviour
     private Color normalColor;
     private Color glowColor;
 
-    public void Initialize(
-        RectTransform target,
-        ObjectManager manager)
+    public void Initialize(RectTransform target, ObjectManager manager)
     {
         targetCircle = target;
         objectManager = manager;
+        sfxSource = manager.GetComponent<AudioSource>();
     }
 
     private void Start()
@@ -150,13 +152,7 @@ public class CircleNote : MonoBehaviour
 
     public void OnClick()
     {
-        if (harvestSound != null)
-        {
-            AudioSource.PlayClipAtPoint(
-                harvestSound,
-                Camera.main.transform.position
-            );
-        }
+        
 
         if (resultShown)
             return;
@@ -164,6 +160,12 @@ public class CircleNote : MonoBehaviour
         
 
         resultShown = true;
+
+        if (harvestSound != null && sfxSource != null)
+        {
+            Debug.Log("CLICK: " + Time.realtimeSinceStartup);
+            sfxSource.PlayOneShot(harvestSound);
+        }
 
         if (canHit)
         {
