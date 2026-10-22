@@ -12,9 +12,14 @@ public class MusicManager : MonoBehaviour
         musicSource = GetComponent<AudioSource>();
     }
 
-    private void Start()
+    public void StartMusic()
     {
         SongStartTime = AudioSettings.dspTime + 0.2;
         musicSource.PlayScheduled(SongStartTime);
+    }
+
+    public void StopMusic()
+    {
+        musicSource.Stop();
     }
 }

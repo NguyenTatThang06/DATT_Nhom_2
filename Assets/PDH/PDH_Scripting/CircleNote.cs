@@ -15,6 +15,9 @@ public class CircleNote : MonoBehaviour
     [SerializeField] private AudioClip harvestSound;
     [SerializeField] private AudioSource sfxSource;
 
+    [Header("APPLE TYPE")]
+    [SerializeField] private bool isRottenApple = false;
+
     public float MoveTime => moveTime;
 
     private Vector3 glowStartScale;
@@ -23,6 +26,7 @@ public class CircleNote : MonoBehaviour
     private Image circleImage;
     private Vector2 startPosition;
     private Vector2 targetPosition;
+    private Vector2 fallDirection;
 
     private Button button;
 
@@ -36,11 +40,12 @@ public class CircleNote : MonoBehaviour
     private Color normalColor;
     private Color glowColor;
 
-    public void Initialize(RectTransform target, ObjectManager manager)
+    public void Initialize(RectTransform target, ObjectManager manager, bool rotten)
     {
         targetCircle = target;
         objectManager = manager;
         sfxSource = manager.GetComponent<AudioSource>();
+        isRottenApple = rotten;
     }
 
     private void Start()
@@ -50,6 +55,7 @@ public class CircleNote : MonoBehaviour
 
         startPosition = rectTransform.anchoredPosition;
         targetPosition = targetCircle.anchoredPosition;
+        fallDirection = (targetPosition - startPosition).normalized;
 
         normalColor = circleImage.color;
         glowColor = Color.green;
@@ -68,8 +74,21 @@ public class CircleNote : MonoBehaviour
 
         progress = Mathf.Clamp01(progress);
 
-        rectTransform.anchoredPosition =
-            Vector2.Lerp(startPosition, targetPosition, progress);
+        if (isRottenApple && progress >= 1f)
+        {
+            rectTransform.anchoredPosition += fallDirection * 500f * Time.deltaTime;
+
+            if (Mathf.Abs(rectTransform.anchoredPosition.y) > 2000f)
+            {
+                gameObject.SetActive(false);
+                objectManager.NoteFinished();
+                return;
+            }
+        }
+        else
+        {
+            rectTransform.anchoredPosition = Vector2.Lerp(startPosition, targetPosition, progress);
+        }
 
         canGood = false;
 
@@ -94,13 +113,21 @@ public class CircleNote : MonoBehaviour
 
         if (progress >= 1f && !hasHit)
         {
-            hasHit = true;
-            circleImage.color = glowColor;
-            glowImage.enabled = true;
-            glowImage.transform.localScale = glowStartScale;
-
-            canHit = true;
-            canGood = false;
+            if (isRottenApple)
+            {
+                hasHit = true;
+                canHit = false;
+                canGood = false;
+            }
+            else
+            {
+                hasHit = true;
+                circleImage.color = glowColor;
+                glowImage.enabled = true;
+                glowImage.transform.localScale = glowStartScale;
+                canHit = true;
+                canGood = false;
+            }
         }
 
         if (hasHit)
@@ -163,11 +190,16 @@ public class CircleNote : MonoBehaviour
 
         if (harvestSound != null && sfxSource != null)
         {
-            Debug.Log("CLICK: " + Time.realtimeSinceStartup);
+            //Debug.Log("CLICK: " + Time.realtimeSinceStartup);
             sfxSource.PlayOneShot(harvestSound);
         }
 
-        if (canHit)
+        if (isRottenApple)
+        {
+            objectManager.RottenAppleClicked();
+        }
+
+        else if (canHit)
         {
             objectManager.NoteHit();
         }

@@ -14,6 +14,8 @@ public class ObjectManager : MonoBehaviour
 
     [Header("OVERALL")]
     [SerializeField] private CircleNote movingCirclePrefab;
+    [SerializeField] private CircleNote rottenApplePrefab;
+    [SerializeField, Range(0f, 1f)] private float rottenAppleChance = 0.25f;
     [SerializeField] private RectTransform[] targetCircles;
     [SerializeField] private Transform[] spawnPoints;
     [SerializeField] private float bpm = 60f;
@@ -56,9 +58,13 @@ public class ObjectManager : MonoBehaviour
 
         progressSlider.value = score;
         scoreText.text = $"SCORE: {score:0.0}/{maxNotes}";
-        StartCoroutine(SpawnNotesRoutine());
+        //StartCoroutine(SpawnNotesRoutine());
     }
     
+    public void StartSpawning()
+    {
+        StartCoroutine(SpawnNotesRoutine());
+    }
     public void NoteFinished()
     {
         if (gameFinished)
@@ -141,6 +147,13 @@ public class ObjectManager : MonoBehaviour
         UpdateScore(0.5f);
         StartCoroutine(ShowJudgement("GOOD"));
     }
+    public void RottenAppleClicked()
+    {
+        if (gameFinished) return;
+
+        UpdateScore(-0.5f);
+        StartCoroutine(ShowJudgement("ROTTEN!"));
+    }
 
     private void CheckGameFinished()
     {
@@ -151,6 +164,13 @@ public class ObjectManager : MonoBehaviour
             return;
 
         gameFinished = true;
+
+        MusicManager music = FindFirstObjectByType<MusicManager>();
+
+        if (music != null)
+        {
+            music.StopMusic();
+        }
 
         float score70 = maxNotes * 0.7f;
         float score80 = maxNotes * 0.8f;
@@ -173,14 +193,23 @@ public class ObjectManager : MonoBehaviour
 
         RectTransform target = targetCircles[laneIndex];
 
-        CircleNote note = Instantiate(
-            movingCirclePrefab,
-            target.parent
-        );
+        // CircleNote note = Instantiate(
+        //     movingCirclePrefab,
+        //     target.parent
+        // );
+
+        //note.gameObject.SetActive(false);
+
+        bool isRotten = Random.value < rottenAppleChance;
+
+        CircleNote prefabToSpawn = isRotten
+            ? rottenApplePrefab
+            : movingCirclePrefab;
+
+        CircleNote note = Instantiate(prefabToSpawn, target.parent);
 
         note.gameObject.SetActive(false);
-
-        note.Initialize(target, this);
+        note.Initialize(target, this, isRotten);
 
         RectTransform noteRect = note.GetComponent<RectTransform>();
         noteRect.position = spawnPoints[laneIndex].position;
