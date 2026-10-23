@@ -8,6 +8,8 @@ public class NoteSpawner : MonoBehaviour
 {
     [Header("== DỮ LIỆU BÀI NHẠC (JSON BEATMAP) ==")]
     public SongData currentSong; 
+    [Header("== DỮ LIỆU CÂY ĐANG TRỒNG ==")]
+    public CropMinigameData currentCropData;
 
     [Header("Gán các thành phần UI")]
     public GameObject noteTilePrefab;       
@@ -173,6 +175,12 @@ public class NoteSpawner : MonoBehaviour
             {
                 normalScript.laneIndex = data.lane;
                 normalScript.fallSpeed = fallSpeed; 
+
+                // CHỖ NÀY ĐANG BỊ THIẾU: Cần truyền mảng Icon từ Data cây vào script của Nốt
+                if (currentCropData != null)
+                {
+                    normalScript.SetupIcon(currentCropData.shortNoteIcons);
+                }
             }
         }
     }
