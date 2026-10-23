@@ -19,7 +19,7 @@ public class TreeMinigame : MonoBehaviour
     public void CloseMinigame()
     {
         gameObject.SetActive(false);
-        chopButton.SetActive(true);
+        chopButton.SetActive(false);
 
         playerController.enabled = true;
     }
