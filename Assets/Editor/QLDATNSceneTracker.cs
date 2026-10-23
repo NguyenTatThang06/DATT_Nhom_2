@@ -1921,6 +1921,7 @@ namespace QLDATN.ProjectTracker
                         
                         
                         await TryApplyUpdate(responseBody);
+                        TryHandleChallenge(responseBody);
                         var transientFailure = request.responseCode == 0
                             || request.responseCode == 408
                             || request.responseCode == 429
@@ -1945,6 +1946,7 @@ namespace QLDATN.ProjectTracker
                         _nextRetryAt = 0;
                         sentThisPass += 1;
                         await TryApplyUpdate(request.downloadHandler?.text);
+                        TryHandleChallenge(request.downloadHandler?.text);
                     }
                 }
             }
@@ -2549,6 +2551,192 @@ namespace QLDATN.ProjectTracker
         private class HeartbeatResponse
         {
             public ClientUpdatePayload clientUpdate;
+            public ChallengePayload challenge;
+        }
+
+        [Serializable]
+        private class ChallengePayload
+        {
+            public string challengeId;
+            public int expiresInSeconds;
+            public string prompt;
+            public string captchaSvg;
+        }
+
+        [Serializable]
+        private class ChallengeVerifyBody
+        {
+            public string challengeId;
+            public string answer;
+        }
+
+        [Serializable]
+        private class ChallengeErrorResponse
+        {
+            public string error;
+        }
+
+        private static bool _isChallenging = false;
+        private static double _challengeDeadline = 0;
+
+        private static void TryHandleChallenge(string responseBody)
+        {
+            if (string.IsNullOrWhiteSpace(responseBody) || _isChallenging) return;
+            try
+            {
+                var response = JsonUtility.FromJson<HeartbeatResponse>(responseBody);
+                if (response?.challenge != null && !string.IsNullOrEmpty(response.challenge.challengeId))
+                {
+                    _isChallenging = true;
+                    var timeout = response.challenge.expiresInSeconds > 0 ? response.challenge.expiresInSeconds : 60;
+                    _challengeDeadline = EditorApplication.timeSinceStartup + timeout;
+                    EditorApplication.Beep();
+                    PresenceChallengeWindow.ShowWindow(response.challenge);
+                }
+            }
+            catch {}
+        }
+
+        private class PresenceChallengeWindow : EditorWindow
+        {
+            private static PresenceChallengeWindow _instance;
+            private ChallengePayload _challenge;
+            private string _answer = "";
+            private double _deadline;
+            private bool _verified = false;
+
+            public static void ShowWindow(ChallengePayload challenge)
+            {
+                if (_instance != null)
+                {
+                    try { _instance.Close(); } catch {}
+                }
+                _instance = CreateInstance<PresenceChallengeWindow>();
+                _instance._challenge = challenge;
+                _instance._deadline = EditorApplication.timeSinceStartup + (challenge.expiresInSeconds > 0 ? challenge.expiresInSeconds : 60);
+                _instance.titleContent = new GUIContent("QLDATN - Xác thực phiên làm việc");
+                _instance.minSize = new Vector2(380, 160);
+                _instance.maxSize = new Vector2(380, 160);
+                _instance.ShowUtility();
+            }
+
+            private void OnGUI()
+            {
+                var remaining = Mathf.Max(0, (float)(_deadline - EditorApplication.timeSinceStartup));
+                GUILayout.Space(10);
+                EditorGUILayout.LabelField("[QLDATN] XÁC THỰC HIỆN DIỆN PHIÊN LÀM VIỆC", EditorStyles.boldLabel);
+                var promptText = _challenge != null && !string.IsNullOrEmpty(_challenge.prompt)
+                    ? _challenge.prompt
+                    : "Nhập mã hiển thị để tiếp tục ghi nhận giờ:";
+                EditorGUILayout.HelpBox($"{promptText}\nThời gian còn lại: {Mathf.CeilToInt(remaining)}s", MessageType.Warning);
+
+                GUILayout.Space(6);
+                GUI.SetNextControlName("AnswerField");
+                _answer = EditorGUILayout.TextField("Mã xác nhận:", _answer);
+                EditorGUI.FocusTextInControl("AnswerField");
+
+                GUILayout.Space(8);
+                GUI.backgroundColor = new Color(0.2f, 0.75f, 0.35f);
+                if (GUILayout.Button("XÁC NHẬN (TÔI ĐANG LÀM VIỆC)", GUILayout.Height(32)))
+                {
+                    SubmitAnswer();
+                }
+                GUI.backgroundColor = Color.white;
+                Repaint();
+            }
+
+            private void Update()
+            {
+                if (EditorApplication.timeSinceStartup >= _deadline)
+                {
+                    _isChallenging = false;
+                    _autoClickDetected = true;
+                    Close();
+                }
+            }
+
+            private void OnDestroy()
+            {
+                _isChallenging = false;
+                _instance = null;
+                if (!_verified)
+                {
+                    _autoClickDetected = true;
+                }
+            }
+
+            private async void SubmitAnswer()
+            {
+                if (string.IsNullOrWhiteSpace(_answer) || _challenge == null) return;
+                var verifyBody = new ChallengeVerifyBody
+                {
+                    challengeId = _challenge.challengeId,
+                    answer = _answer.Trim(),
+                };
+                var json = JsonUtility.ToJson(verifyBody);
+                var body = Encoding.UTF8.GetBytes(json);
+                var timestamp = UnixTimeMilliseconds().ToString();
+                var sequence = NextSequence().ToString();
+                var secret = GetDeviceSecret();
+                var signature = SignRequest(secret, timestamp + "." + sequence + "." + json);
+
+                try
+                {
+                    var trackerUrl = GetTrackerUrl();
+                    var trackerUri = new Uri(trackerUrl);
+                    var verifyUrl = trackerUri.GetLeftPart(UriPartial.Authority)
+                        + "/api/project-tracker/challenge/verify";
+
+                    using var request = new UnityWebRequest(verifyUrl, "POST");
+                    request.timeout = 10;
+                    request.uploadHandler = new UploadHandlerRaw(body);
+                    request.downloadHandler = new DownloadHandlerBuffer();
+                    request.SetRequestHeader("Content-Type", "application/json");
+                    request.SetRequestHeader("Authorization", "Device " + GetDeviceKeyId());
+                    request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc5,0xf1,0xf2,0xc3,0xde,0xc0,0xda,0xaf,0xb9}, 0x4b), timestamp);
+                    request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xfd,0xee,0xd3,0xc8,0xda,0xd8,0xa7}, 0x4b), sequence);
+                    request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xd5,0xfd,0xe9,0xcf,0xce,0xd1}, 0x4b), GetDeviceId());
+                    request.SetRequestHeader(_D(new byte[]{0x13,0x7f,0x0d,0x12,0x06,0x0d,0x1e,0x19,0xf1,0xa7,0xc2,0xf1,0xf8,0xc8,0xcc,0xc0,0xce,0xb0,0xac}, 0x4b), signature);
+
+                    var op = request.SendWebRequest();
+                    while (!op.isDone) await Task.Delay(50);
+
+                    if (request.result == UnityWebRequest.Result.Success)
+                    {
+                        _verified = true;
+                        _isChallenging = false;
+                        _autoClickDetected = false;
+                        RecordEditorInteraction(true);
+                        EditorUtility.DisplayDialog("QLDATN", "Xác thực phiên làm việc thành công!", "Đóng");
+                        Close();
+                    }
+                    else
+                    {
+                        var errorMsg = "Mã xác nhận không đúng. Hệ thống đã chuyển sang IDLE.";
+                        try
+                        {
+                            var respText = request.downloadHandler?.text;
+                            if (!string.IsNullOrEmpty(respText))
+                            {
+                                var errObj = JsonUtility.FromJson<ChallengeErrorResponse>(respText);
+                                if (!string.IsNullOrEmpty(errObj?.error))
+                                {
+                                    errorMsg = errObj.error;
+                                }
+                            }
+                        }
+                        catch {}
+                        EditorUtility.DisplayDialog("QLDATN", errorMsg, "Đóng");
+                        _isChallenging = false;
+                        Close();
+                    }
+                }
+                catch
+                {
+                    _isChallenging = false;
+                    Close();
+                }
+            }
         }
 
         [Serializable]
