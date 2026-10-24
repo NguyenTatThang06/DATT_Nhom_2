@@ -95,26 +95,44 @@ public class WorldObjectScenePortal : MonoBehaviour
     }
 
     private void OpenMinigame()
+{
+    if (isLoading)
+        return;
+
+    if (string.IsNullOrWhiteSpace(sceneName))
     {
-        if (string.IsNullOrWhiteSpace(sceneName))
-        {
-            Debug.LogError("Chưa nhập tên Scene minigame.");
-            return;
-        }
-
-        if (!Application.CanStreamedLevelBeLoaded(sceneName))
-        {
-            Debug.LogError(
-                $"Không tìm thấy Scene '{sceneName}'. " +
-                "Hãy kiểm tra tên Scene và Build Profiles > Scene List."
-            );
-            return;
-        }
-
-        isLoading = true;
-
-        Debug.Log("Đang mở minigame: " + sceneName);
-
-        SceneManager.LoadSceneAsync(sceneName);
+        Debug.LogError("Chưa nhập tên Scene đích.");
+        return;
     }
+
+    // Kiểm tra LoadingScene đã được đưa vào Build Profiles.
+    if (!Application.CanStreamedLevelBeLoaded("LoadingScene"))
+    {
+        Debug.LogError(
+            "Không tìm thấy LoadingScene. " +
+            "Hãy kiểm tra Build Profiles > Scene List."
+        );
+        return;
+    }
+
+    // Kiểm tra Scene đích.
+    if (!Application.CanStreamedLevelBeLoaded(sceneName))
+    {
+        Debug.LogError(
+            $"Không tìm thấy Scene '{sceneName}'. " +
+            "Hãy kiểm tra tên Scene và Build Profiles."
+        );
+        return;
+    }
+
+    isLoading = true;
+
+    Debug.Log(
+        $"Mở LoadingScene trước khi chuyển đến: {sceneName}"
+    );
+
+    // Mở LoadingScene trước, sau đó LoadingSceneController
+    // sẽ tải và kích hoạt Scene đích.
+    SceneLoader.LoadSceneByName(sceneName);
+}
 }

@@ -8,6 +8,13 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(AudioSource))]
 public class RhythmGameManager : MonoBehaviour
 {
+
+    [Header("Return To Farm")]
+[SerializeField] private string farmSceneName = "NH2";
+[SerializeField, Min(0f)] private float returnToFarmDelay = 2f;
+
+private bool returnToFarmStarted = false;
+
     private const int LaneCount = 4;
     private const int MaxLives = 3;
 
@@ -573,11 +580,18 @@ public class RhythmGameManager : MonoBehaviour
 
         // Continue until the full audio clip ends, even after the last note.
         if (songTime >= beatmap.musicClip.length &&
-            nextNoteIndex >= orderedNotes.Count &&
-            activeNotes.Count == 0)
-        {
-            WinGame();
-        }
+    nextNoteIndex >= orderedNotes.Count &&
+    activeNotes.Count == 0)
+{
+    gameEnded = true;
+
+    if (messageText != null)
+    {
+        messageText.text = "Cầu nắng thành công!";
+    }
+
+    StartCoroutine(ReturnToFarmAfterWin());
+}
     }
 
     private void SpawnDueNotes(float songTime)
@@ -1231,4 +1245,28 @@ public class RhythmGameManager : MonoBehaviour
         if (runtimeProgressFallbackSprite != null)
             Destroy(runtimeProgressFallbackSprite);
     }
+
+    private IEnumerator ReturnToFarmAfterWin()
+{
+    if (returnToFarmStarted)
+        yield break;
+
+    returnToFarmStarted = true;
+
+    // Báo cho hệ thống thời tiết rằng khi quay về,
+    // nông trại phải trở lại trạng thái trời quang.
+    FarmWeatherController.SetSessionRain(false);
+
+    if (messageText != null)
+    {
+        messageText.text = "Cầu nắng thành công! Trời sắp quang đãng...";
+    }
+
+    // Giữ thông báo trên màn hình trong 2 giây.
+    yield return new WaitForSecondsRealtime(returnToFarmDelay);
+
+    // Chuyển qua LoadingScene rồi tải Scene nông trại.
+    SceneLoader.LoadSceneByName(farmSceneName);
+}
+
 }
