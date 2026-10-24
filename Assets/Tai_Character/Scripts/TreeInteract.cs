@@ -3,6 +3,7 @@ using UnityEngine;
 public class TreeInteract : MonoBehaviour
 {
     [SerializeField] private GameObject chopButton;
+    [SerializeField] private TreeCameraZoom cameraZoom;
 
     // Cây đã bị chặt chưa?
     private bool treeCutDown = false;
@@ -13,7 +14,7 @@ public class TreeInteract : MonoBehaviour
         {
             Debug.Log("PLAYER ĐÃ VÀO VÙNG CHẶT CÂY");
 
-            // Nếu cây đã đổ thì không hiện nút Chặt nữa
+            // Nếu cây chưa đổ thì hiện nút Chặt
             if (!treeCutDown)
             {
                 chopButton.SetActive(true);
@@ -34,7 +35,6 @@ public class TreeInteract : MonoBehaviour
         }
     }
 
-
     // Gọi hàm này khi cây chặt xong
     public void TreeIsCutDown()
     {
@@ -46,5 +46,20 @@ public class TreeInteract : MonoBehaviour
         }
 
         Debug.Log("🌳 CÂY ĐÃ BỊ CHẶT - ĐÃ TẮT NÚT CHẶT");
+    }
+
+    public void StartChopping()
+    {
+        // Tắt nút ngay khi bấm
+        if (chopButton != null)
+        {
+            chopButton.SetActive(false);
+        }
+
+        // Zoom camera
+        if (cameraZoom != null)
+        {
+            cameraZoom.ZoomIn();
+        }
     }
 }

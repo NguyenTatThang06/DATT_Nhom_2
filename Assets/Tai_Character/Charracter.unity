@@ -468,7 +468,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &153544517
 Transform:
   m_ObjectHideFlags: 0
@@ -1147,6 +1147,7 @@ MonoBehaviour:
   chopButton: {fileID: 1867751319}
   playerController: {fileID: 63633170}
   swipeMinigame: {fileID: 670801565}
+  cameraZoom: {fileID: 369731019}
 --- !u!114 &670801563
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1160,7 +1161,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0, g: 0, b: 0, a: 0.5882353}
+  m_Color: {r: 0.21960786, g: 0.21960786, b: 0.21960786, a: 0}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -1746,6 +1747,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TreeInteract
   chopButton: {fileID: 1867751319}
+  cameraZoom: {fileID: 369731019}
 --- !u!61 &853433363
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -12141,6 +12143,18 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
+      - m_Target: {fileID: 1882949810}
+        m_TargetAssemblyTypeName: TreeInteract, Assembly-CSharp
+        m_MethodName: StartChopping
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
 --- !u!114 &1867751322
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12243,6 +12257,20 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &1882949810
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1330105136}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca4c067966c8b7041ab4847a7790c0f4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TreeInteract
+  chopButton: {fileID: 1867751319}
+  cameraZoom: {fileID: 369731019}
 --- !u!1 &2052711785
 GameObject:
   m_ObjectHideFlags: 0
@@ -12507,6 +12535,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 2155345579617265252, guid: e9f787ee6f387344c94c036a314874ef, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1882949807}
+    - targetCorrespondingSourceObject: {fileID: 2155345579617265252, guid: e9f787ee6f387344c94c036a314874ef, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1882949810}
   m_SourcePrefab: {fileID: 100100000, guid: e9f787ee6f387344c94c036a314874ef, type: 3}
 --- !u!1001 &4253712865824340013
 PrefabInstance:
