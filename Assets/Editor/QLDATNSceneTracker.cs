@@ -42,7 +42,7 @@ namespace QLDATN.ProjectTracker
         private const double MaxContinuousPlayModeSeconds = 900.0;
         private const int AutoClickMinSampleCount = 6;
         private const int UnproductiveFloodThreshold = 24;
-        private const string ClientVersion = "qldatn-unity-3.15.0";
+        private const string ClientVersion = "qldatn-unity-3.16.0";
         private static readonly string PendingUpdatePreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xb6,0xb4,0x45,0x41,0x41,0x51,0x42,0x71,0x7b,0x76,0x78,0x14,0x02}, 0x4b);
         private const string SessionLastInteractionKey = "QLDATN_TRACKER_LAST_INTERACTION";
         private const string SessionLastEditActionKey = "QLDATN_TRACKER_LAST_EDIT_ACTION";
@@ -1973,10 +1973,15 @@ namespace QLDATN.ProjectTracker
                 return;
             }
             var update = response?.clientUpdate;
+            var currentFileSha = ComputeSourceSha256();
+            var isSameVersionWithSameSha = update != null
+                && update.version == ClientVersion
+                && !string.IsNullOrEmpty(currentFileSha)
+                && ConstantTimeEquals(currentFileSha, update.sha256 != null ? update.sha256.ToLowerInvariant() : "");
             if (
                 update == null
                 || update.platform != "UNITY"
-                || update.version == ClientVersion
+                || isSameVersionWithSameSha
                 || string.IsNullOrEmpty(update.url)
                 || string.IsNullOrEmpty(update.sha256)
                 || string.IsNullOrEmpty(update.signature)

@@ -95,7 +95,7 @@ public class NoteTile : MonoBehaviour
         }
 
         Debug.Log($"[{judgmentResult}] Ấn nốt ngắn - Làn {laneIndex}");
-        Destroy(gameObject);
+        gameObject.SetActive(false);
     }
 
     private void MissNote()
@@ -114,7 +114,7 @@ public class NoteTile : MonoBehaviour
         }
 
         Debug.Log($"[MISS] Trượt nốt ngắn - Làn {laneIndex}");
-        Destroy(gameObject);
+        gameObject.SetActive(false);
     }
 
     // HÀM NÀY NHẬN MẢNG ICON TỪ BÊN NGOÀI VÀ RANDOM HIỂN THỊ

@@ -593,6 +593,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NoteSpawner
   currentSong: {fileID: 11400000, guid: 825d021d3fd9afd4690fd35a0ec2f372, type: 2}
+  currentCropData: {fileID: 11400000, guid: e83e505a2fa473841a32d01b2ab5d928, type: 2}
   noteTilePrefab: {fileID: 6624013746943469664, guid: cf6ef8e8eb252f942aceba72bb8466eb, type: 3}
   swipeNotePrefab: {fileID: 6624013746943469664, guid: 748f489e127d0764aaaee5e196b3b06c, type: 3}
   lanes:
@@ -603,7 +604,7 @@ MonoBehaviour:
   countdownText: {fileID: 636482394}
   progressBar: {fileID: 790746568}
   audioSource: {fileID: 140576818}
-  spawnYPosition: 600
+  spawnYPosition: 900
   fallSpeed: 600
 --- !u!114 &140576816
 MonoBehaviour:
@@ -2062,6 +2063,7 @@ GameObject:
   - component: {fileID: 737518169}
   - component: {fileID: 737518168}
   - component: {fileID: 737518167}
+  - component: {fileID: 737518170}
   m_Layer: 5
   m_Name: LaneContainer
   m_TagString: Untagged
@@ -2156,6 +2158,30 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 737518165}
   m_CullTransparentMesh: 1
+--- !u!223 &737518170
+Canvas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 737518165}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_RenderMode: 2
+  m_Camera: {fileID: 0}
+  m_PlaneDistance: 100
+  m_PixelPerfect: 0
+  m_ReceivesEvents: 1
+  m_OverrideSorting: 0
+  m_OverridePixelPerfect: 0
+  m_SortingBucketNormalizedSize: 0
+  m_VertexColorAlwaysGammaSpace: 0
+  m_UseReflectionProbes: 0
+  m_AdditionalShaderChannelsFlag: 0
+  m_UpdateRectTransformForStandalone: 0
+  m_SortingLayerID: 0
+  m_SortingOrder: 0
+  m_TargetDisplay: 0
 --- !u!1 &790746566
 GameObject:
   m_ObjectHideFlags: 0
@@ -3334,6 +3360,7 @@ GameObject:
   - component: {fileID: 1477758099}
   - component: {fileID: 1477758098}
   - component: {fileID: 1477758101}
+  - component: {fileID: 1477758102}
   m_Layer: 0
   m_Name: Circle
   m_TagString: Untagged
@@ -3443,12 +3470,26 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1477758097}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ce43b86dc41768a4c99717f2676091e4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MiniGameTrigger
   targetPanel: {fileID: 140576813}
+--- !u!114 &1477758102
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1477758097}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f5ad3c2200d43140926ec71b1ea2679, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MinigameLauncher
+  minigamePanel: {fileID: 140576813}
+  noteSpawner: {fileID: 140576815}
 --- !u!1 &1557621472
 GameObject:
   m_ObjectHideFlags: 0

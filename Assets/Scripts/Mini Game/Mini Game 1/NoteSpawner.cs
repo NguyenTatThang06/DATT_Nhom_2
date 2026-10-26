@@ -23,11 +23,21 @@ public class NoteSpawner : MonoBehaviour
 
     [Header("Cấu hình Spawn")]
     public float spawnYPosition = 600f; 
-    public float fallSpeed = 600f; // Tốc độ rơi chung
+    public float fallSpeed = 600f; 
 
     private bool isGameActive = false; 
     private List<SongNoteData> pendingNotes = new List<SongNoteData>(); 
     private float musicStartTime; 
+
+    // TẠO POOL CHỨA NỐT TÁI SỬ DỤNG (CHỐNG LAG)
+    private List<GameObject> shortNotePool = new List<GameObject>();
+    private List<GameObject> longNotePool = new List<GameObject>();
+
+    void Awake()
+    {
+        // ÉP CHẠY MƯỢT 60 FPS TRÊN MOBILE (BẮT BUỘC)
+        Application.targetFrameRate = 60;
+    }
 
     void OnEnable() 
     {
@@ -35,38 +45,26 @@ public class NoteSpawner : MonoBehaviour
         if (audioSource != null) audioSource.Stop(); 
         if (progressBar != null) progressBar.value = 0; 
         
+        DeactivateAllNotes(); // Dọn bàn lúc mới mở
         LoadBeatmapData();
         StartCoroutine(CountdownRoutine());
     }
 
     private void LoadBeatmapData()
     {
-        if (currentSong == null)
-        {
-            Debug.LogError("[LỖI] Chưa gán file SongData cho NoteSpawner!");
-            return;
-        }
-
-        if (audioSource != null && currentSong.musicClip != null)
-        {
-            audioSource.clip = currentSong.musicClip;
-        }
+        if (currentSong == null) return;
+        if (audioSource != null && currentSong.musicClip != null) audioSource.clip = currentSong.musicClip;
 
         pendingNotes.Clear();
-        
         if (currentSong.noteChartJson != null)
         {
             SongBeatmapJsonData jsonData = JsonUtility.FromJson<SongBeatmapJsonData>(currentSong.noteChartJson.text);
-            if (jsonData != null && jsonData.notes != null)
-            {
-                pendingNotes.AddRange(jsonData.notes);
-            }
+            if (jsonData != null && jsonData.notes != null) pendingNotes.AddRange(jsonData.notes);
         }
         else
         {
             pendingNotes.AddRange(currentSong.notes);
         }
-
         pendingNotes.Sort((a, b) => a.hitTime.CompareTo(b.hitTime));
     }
 
@@ -78,14 +76,10 @@ public class NoteSpawner : MonoBehaviour
         if (countdownText != null)
         {
             countdownText.gameObject.SetActive(true); 
-            countdownText.text = "3";
-            yield return new WaitForSeconds(1f); 
-            countdownText.text = "2";
-            yield return new WaitForSeconds(1f);
-            countdownText.text = "1";
-            yield return new WaitForSeconds(1f);
-            countdownText.text = "Bắt đầu!";
-            yield return new WaitForSeconds(0.5f);
+            countdownText.text = "3"; yield return new WaitForSeconds(1f); 
+            countdownText.text = "2"; yield return new WaitForSeconds(1f);
+            countdownText.text = "1"; yield return new WaitForSeconds(1f);
+            countdownText.text = "Bắt đầu!"; yield return new WaitForSeconds(0.5f);
             countdownText.gameObject.SetActive(false); 
         }
         StartMusicAndSpawning();
@@ -94,9 +88,7 @@ public class NoteSpawner : MonoBehaviour
     void StartMusicAndSpawning()
     {
         if (audioSource != null) audioSource.Play();
-        
-        float audioOffset = 0.0f; 
-        musicStartTime = Time.time + audioOffset;
+        musicStartTime = Time.time;
         isGameActive = true; 
     }
 
@@ -105,12 +97,9 @@ public class NoteSpawner : MonoBehaviour
         if (!isGameActive || currentSong == null || audioSource == null) return;
 
         if (progressBar != null && audioSource.clip != null)
-        {
             progressBar.value = audioSource.time / audioSource.clip.length;
-        }
 
         float currentMusicTime = audioSource.time;
-
         float distanceToHitZone = Mathf.Abs(spawnYPosition - (-300f)); 
         float timeToFall = distanceToHitZone / fallSpeed;
 
@@ -124,24 +113,36 @@ public class NoteSpawner : MonoBehaviour
                 SpawnNoteFromData(nextNote);
                 pendingNotes.RemoveAt(0); 
             }
-            else
-            {
-                break; 
-            }
+            else break; 
         }
 
-        // KHI BÀI NHẠC KẾT THÚC -> TRAO BUFF CHO NÔNG TRẠI
         if (!audioSource.isPlaying && pendingNotes.Count == 0 && isGameActive)
         {
             isGameActive = false;
-
-            if (RhythmInputManager.Instance != null)
-            {
-                RhythmInputManager.Instance.EvaluateAndApplyBuff();
-            }
-
+            if (RhythmInputManager.Instance != null) RhythmInputManager.Instance.EvaluateAndApplyBuff();
             Invoke("CloseMiniGame", 2f);
         }
+    }
+
+    // THUẬT TOÁN TÁI SỬ DỤNG NỐT NHẠC
+    private GameObject GetPooledNote(bool isLongNote, Transform parent)
+    {
+        List<GameObject> pool = isLongNote ? longNotePool : shortNotePool;
+        GameObject prefab = isLongNote ? swipeNotePrefab : noteTilePrefab;
+
+        foreach (GameObject note in pool)
+        {
+            if (note != null && !note.activeInHierarchy)
+            {
+                note.transform.SetParent(parent);
+                note.SetActive(true);
+                return note;
+            }
+        }
+
+        GameObject newNote = Instantiate(prefab, parent);
+        pool.Add(newNote);
+        return newNote;
     }
 
     private void SpawnNoteFromData(SongNoteData data)
@@ -149,10 +150,8 @@ public class NoteSpawner : MonoBehaviour
         if (data.lane < 0 || data.lane >= lanes.Length) return;
         Transform selectedLane = lanes[data.lane];
 
-        GameObject prefabToSpawn = data.isLongNote ? swipeNotePrefab : noteTilePrefab;
-        if (prefabToSpawn == null) return;
-
-        GameObject note = Instantiate(prefabToSpawn, selectedLane);
+        // Lấy nốt từ Pool thay vì Instantiate
+        GameObject note = GetPooledNote(data.isLongNote, selectedLane);
         RectTransform rect = note.GetComponent<RectTransform>();
         rect.localScale = Vector3.one;
         rect.anchoredPosition = new Vector2(0, spawnYPosition);
@@ -164,8 +163,7 @@ public class NoteSpawner : MonoBehaviour
             {
                 swipeScript.laneIndex = data.lane;
                 swipeScript.fallSpeed = fallSpeed; 
-                float noteHeight = fallSpeed * data.duration;
-                rect.sizeDelta = new Vector2(rect.sizeDelta.x, noteHeight);
+                rect.sizeDelta = new Vector2(rect.sizeDelta.x, fallSpeed * data.duration);
             }
         }
         else
@@ -175,40 +173,24 @@ public class NoteSpawner : MonoBehaviour
             {
                 normalScript.laneIndex = data.lane;
                 normalScript.fallSpeed = fallSpeed; 
-
-                // CHỖ NÀY ĐANG BỊ THIẾU: Cần truyền mảng Icon từ Data cây vào script của Nốt
-                if (currentCropData != null)
-                {
-                    normalScript.SetupIcon(currentCropData.shortNoteIcons);
-                }
+                if (currentCropData != null) normalScript.SetupIcon(currentCropData.shortNoteIcons);
             }
         }
     }
 
-    public void CloseMiniGame()
+    private void DeactivateAllNotes()
     {
-        gameObject.SetActive(false);
+        foreach (GameObject note in shortNotePool) if (note != null) note.SetActive(false);
+        foreach (GameObject note in longNotePool) if (note != null) note.SetActive(false);
     }
+
+    public void CloseMiniGame() { gameObject.SetActive(false); }
 
     void OnDisable()
     {
         if (audioSource != null) audioSource.Stop();
         isGameActive = false;
         StopAllCoroutines();
-
-        if (lanes != null)
-        {
-            foreach (Transform lane in lanes)
-            {
-                if (lane != null)
-                {
-                    for (int i = lane.childCount - 1; i >= 0; i--)
-                    {
-                        Transform child = lane.GetChild(i);
-                        if (child != null) Destroy(child.gameObject);
-                    }
-                }
-            }
-        }
+        DeactivateAllNotes(); // Chỉ giấu đi, tuyệt đối không Destroy
     }
 }
