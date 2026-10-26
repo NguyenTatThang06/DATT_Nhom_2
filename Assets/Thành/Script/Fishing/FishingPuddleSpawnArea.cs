@@ -137,35 +137,36 @@ public class FishingPuddleSpawnArea : MonoBehaviour
 
     public FishingPuddle.Rarity GetRandomRarity()
     {
-        float roll = Random.Range(0f, GetTotalSpawnWeight());
-        if (roll < commonSpawnWeight)
+        GetEffectiveSpawnWeights(out float commonWeight, out float rareWeight, out float epicWeight, out float legendWeight);
+        float roll = Random.Range(0f, commonWeight + rareWeight + epicWeight + legendWeight);
+        if (roll < commonWeight)
         {
             return FishingPuddle.Rarity.Common;
         }
 
-        roll -= commonSpawnWeight;
-        if (roll < rareSpawnWeight)
+        roll -= commonWeight;
+        if (roll < rareWeight)
         {
             return FishingPuddle.Rarity.Rare;
         }
 
-        roll -= rareSpawnWeight;
-        if (roll < epicSpawnWeight)
+        roll -= rareWeight;
+        if (roll < epicWeight)
         {
             return FishingPuddle.Rarity.Epic;
         }
 
-        if (legendSpawnWeight > 0f)
+        if (legendWeight > 0f)
         {
             return FishingPuddle.Rarity.Legend;
         }
 
-        if (epicSpawnWeight > 0f)
+        if (epicWeight > 0f)
         {
             return FishingPuddle.Rarity.Epic;
         }
 
-        if (rareSpawnWeight > 0f)
+        if (rareWeight > 0f)
         {
             return FishingPuddle.Rarity.Rare;
         }
@@ -175,7 +176,31 @@ public class FishingPuddleSpawnArea : MonoBehaviour
 
     private float GetTotalSpawnWeight()
     {
-        return commonSpawnWeight + rareSpawnWeight + epicSpawnWeight + legendSpawnWeight;
+        GetEffectiveSpawnWeights(out float commonWeight, out float rareWeight, out float epicWeight, out float legendWeight);
+        return commonWeight + rareWeight + epicWeight + legendWeight;
+    }
+
+    private void GetEffectiveSpawnWeights(
+        out float commonWeight,
+        out float rareWeight,
+        out float epicWeight,
+        out float legendWeight)
+    {
+        commonWeight = Mathf.Max(0f, commonSpawnWeight);
+        rareWeight = Mathf.Max(0f, rareSpawnWeight);
+        epicWeight = Mathf.Max(0f, epicSpawnWeight);
+        legendWeight = Mathf.Max(0f, legendSpawnWeight);
+
+        FishingRodData rodData = Shop.EquippedRodData;
+        if (rodData == null)
+        {
+            return;
+        }
+
+        commonWeight = Mathf.Max(0f, commonWeight - rodData.CommonChanceReduction);
+        rareWeight += rodData.RareChanceIncrease;
+        epicWeight += rodData.EpicChanceIncrease;
+        legendWeight += rodData.LegendChanceIncrease;
     }
 
     private float GetBeatDuration(FishingPuddle.Rarity rarity)
