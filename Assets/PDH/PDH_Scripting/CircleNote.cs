@@ -17,6 +17,8 @@ public class CircleNote : MonoBehaviour
 
     [Header("APPLE TYPE")]
     [SerializeField] private bool isRottenApple = false;
+    [SerializeField] private bool isUnripeApple = false;
+    private bool canActivateChain = false;
 
     public float MoveTime => moveTime;
 
@@ -40,12 +42,14 @@ public class CircleNote : MonoBehaviour
     private Color normalColor;
     private Color glowColor;
 
-    public void Initialize(RectTransform target, ObjectManager manager, bool rotten)
+    public void Initialize(RectTransform target, ObjectManager manager, bool rotten, bool unripe = false, bool activateChain = false)
     {
         targetCircle = target;
         objectManager = manager;
         sfxSource = manager.GetComponent<AudioSource>();
         isRottenApple = rotten;
+        isUnripeApple = unripe;
+        canActivateChain = activateChain;
     }
 
     private void Start()
@@ -76,7 +80,7 @@ public class CircleNote : MonoBehaviour
 
         if (isRottenApple && progress >= 1f)
         {
-            rectTransform.anchoredPosition += fallDirection * 500f * Time.deltaTime;
+            rectTransform.anchoredPosition += Vector2.down * 500f * Time.deltaTime;
 
             if (Mathf.Abs(rectTransform.anchoredPosition.y) > 2000f)
             {
@@ -130,7 +134,7 @@ public class CircleNote : MonoBehaviour
             }
         }
 
-        if (hasHit)
+        if (hasHit && !isRottenApple)
         {
             glowTimer += Time.deltaTime;
 
@@ -188,7 +192,7 @@ public class CircleNote : MonoBehaviour
 
         resultShown = true;
 
-        if (harvestSound != null && sfxSource != null)
+        if (!isRottenApple && harvestSound != null && sfxSource != null)
         {
             //Debug.Log("CLICK: " + Time.realtimeSinceStartup);
             sfxSource.PlayOneShot(harvestSound);
@@ -198,7 +202,24 @@ public class CircleNote : MonoBehaviour
         {
             objectManager.RottenAppleClicked();
         }
-
+        else if (isUnripeApple)
+        {
+            if (canHit)
+            {
+                if (canActivateChain)
+                {
+                    objectManager.UnripeAppleActivated();
+                }
+                else
+                {
+                    objectManager.NoteGood();
+                }
+            }
+            else
+            {
+                objectManager.NoteMiss();
+            }
+        }
         else if (canHit)
         {
             objectManager.NoteHit();
