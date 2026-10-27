@@ -5,7 +5,7 @@ using TMPro;
 
 public class ObjectManager : MonoBehaviour
 {
-    [Header("TEXT")]
+    [Header("UI")]
     [SerializeField] private TMP_Text judgementText;
     public GameObject win70Panel;
     public GameObject win80Panel;
@@ -21,7 +21,7 @@ public class ObjectManager : MonoBehaviour
     [SerializeField] private Transform[] spawnPoints;
     [SerializeField] private float bpm = 60f;
 
-    [SerializeField, Range(0f, 0.5f)]
+    [SerializeField, Range(0f, 1f)]
     private float earlyOffset = 0.5f;
     [SerializeField, Min(1)] private int maxNotes = 10;
     private int maxScore;
@@ -30,6 +30,9 @@ public class ObjectManager : MonoBehaviour
     [SerializeField] private float rottenAppleRate = 0.15f;
     [Range(0f, 1f)]
     [SerializeField] private float unripeAppleRate = 0.1f;
+
+    [Min(0f)]
+    [SerializeField] private float spawnSafetyMargin = 0.2f;
 
     private bool normalSpawningFinished = false;
     private bool rottenSpawningFinished = false;
@@ -60,12 +63,12 @@ public class ObjectManager : MonoBehaviour
 
     private float score = 0f;
     
-    private const float winScore = 8f;
+    //private const float winScore = 8f;
     private bool gameFinished = false;
 
-    private int currentIndex = 0;
+    //private int currentIndex = 0;
     private int activeNotes = 0;
-    private bool spawningFinished = false;
+    //private bool spawningFinished = false;
 
     
     private void Start()
@@ -123,7 +126,7 @@ public class ObjectManager : MonoBehaviour
         normalSpawningFinished = false;
         rottenSpawningFinished = false;
         unripeSpawningFinished = false;
-        spawningFinished = false;
+        //spawningFinished = false;
 
         StartCoroutine(SpawnNotesRoutine());
         StartCoroutine(SpawnRottenApplesRoutine());
@@ -142,17 +145,17 @@ public class ObjectManager : MonoBehaviour
         CheckGameFinished();
     }
 
-    private void SpawnNextNote()
-    {
-        if (currentIndex >= spawnPoints.Length)
-        {
-            Debug.Log("NoteSpawning END!");
-            return;
-        }
+    // private void SpawnNextNote()
+    // {
+    //     if (currentIndex >= spawnPoints.Length)
+    //     {
+    //         Debug.Log("NoteSpawning END!");
+    //         return;
+    //     }
 
-        SpawnNote(currentIndex);
-        currentIndex++;
-    }
+    //     SpawnNote(currentIndex);
+    //     currentIndex++;
+    // }
 
     
     private void UpdateScore(float points)
@@ -226,7 +229,7 @@ public class ObjectManager : MonoBehaviour
             return;
 
 
-        spawningFinished = true;
+        //spawningFinished = true;
         gameFinished = true;
 
         MusicManager music = FindFirstObjectByType<MusicManager>();
@@ -250,7 +253,29 @@ public class ObjectManager : MonoBehaviour
             losePanel.SetActive(true);
     }
 
-    
+    private double AvoidNormalBeatTime(
+        double candidateTime,
+        double firstBeatTime,
+        double beatInterval)
+    {
+        double margin = Mathf.Min(
+            spawnSafetyMargin,
+            (float)beatInterval * 0.25f
+        );
+
+        for (int i = 0; i < maxNotes; i++)
+        {
+            double normalBeatTime =
+                firstBeatTime + i * beatInterval;
+
+            if (System.Math.Abs(candidateTime - normalBeatTime) < margin)
+            {
+                candidateTime = normalBeatTime + margin;
+            }
+        }
+
+        return candidateTime;
+    }
     private void SpawnNote(int index)
     {
         // Choose a random lane.
@@ -276,7 +301,9 @@ public class ObjectManager : MonoBehaviour
         activeNotes++;
     }
 
-    private void SpawnRottenApple()
+
+
+    private void SpawnRottenApple(int laneIndex)
     {
         if (targetCircles.Length == 0 ||
             spawnPoints.Length == 0 ||
@@ -285,10 +312,10 @@ public class ObjectManager : MonoBehaviour
             return;
         }
 
-        int laneIndex = Random.Range(
-            0,
-            Mathf.Min(targetCircles.Length, spawnPoints.Length)
-        );
+        // int laneIndex = Random.Range(
+        //     0,
+        //     Mathf.Min(targetCircles.Length, spawnPoints.Length)
+        // );
 
         RectTransform target = targetCircles[laneIndex];
 
@@ -308,7 +335,7 @@ public class ObjectManager : MonoBehaviour
         activeNotes++;
     }
 
-    private void SpawnUnripeApple()
+    private void SpawnUnripeApple(int laneIndex)
     {
         if (targetCircles.Length == 0 ||
             spawnPoints.Length == 0 ||
@@ -317,10 +344,10 @@ public class ObjectManager : MonoBehaviour
             return;
         }
 
-        int laneIndex = Random.Range(
-            0,
-            Mathf.Min(targetCircles.Length, spawnPoints.Length)
-        );
+        // int laneIndex = Random.Range(
+        //     0,
+        //     Mathf.Min(targetCircles.Length, spawnPoints.Length)
+        // );
 
         RectTransform target = targetCircles[laneIndex];
 
@@ -340,6 +367,71 @@ public class ObjectManager : MonoBehaviour
         activeNotes++;
     }
 
+    private bool IsSpawnPositionSafe(int laneIndex)
+    {
+        Vector3 spawnPosition = spawnPoints[laneIndex].position;
+
+        CircleNote[] activeNotes =
+            FindObjectsByType<CircleNote>(FindObjectsSortMode.None);
+
+        foreach (CircleNote note in activeNotes)
+        {
+            if (note == null || !note.gameObject.activeInHierarchy)
+                continue;
+
+            RectTransform noteRect = note.GetComponent<RectTransform>();
+
+            if (noteRect == null)
+                continue;
+
+            float width =
+                noteRect.rect.width * noteRect.lossyScale.x;
+
+            float height =
+                noteRect.rect.height * noteRect.lossyScale.y;
+
+            float safeDistance = Mathf.Max(width, height) * 1.1f;
+
+            float distance = Vector2.Distance(
+                spawnPosition,
+                noteRect.position
+            );
+
+            if (distance < safeDistance)
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool TryGetSafeLane(out int laneIndex)
+    {
+        laneIndex = -1;
+
+        int laneCount = Mathf.Min(
+            targetCircles.Length,
+            spawnPoints.Length
+        );
+
+        if (laneCount == 0)
+            return false;
+
+        int startIndex = Random.Range(0, laneCount);
+
+        for (int i = 0; i < laneCount; i++)
+        {
+            int candidateLane = (startIndex + i) % laneCount;
+
+            if (IsSpawnPositionSafe(candidateLane))
+            {
+                laneIndex = candidateLane;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private IEnumerator ShowJudgement(string text)
     {
         judgementText.text = text;
@@ -350,39 +442,7 @@ public class ObjectManager : MonoBehaviour
         judgementText.gameObject.SetActive(false);
     }
     
-    // private IEnumerator SpawnNotesRoutine()
-    // {
-    //     MusicManager musicManager = FindFirstObjectByType<MusicManager>();
-
-    //     if (musicManager == null)
-    //     {
-    //         Debug.LogError("MusicManager not found!");
-    //         yield break;
-    //     }
-
-    //     double beatInterval = 60.0 / bpm;
-    //     double firstSpawnTime = musicManager.SongStartTime
-    //                             + 1.0
-    //                             - movingCirclePrefab.MoveTime;
-
-    //     while (AudioSettings.dspTime < firstSpawnTime)
-    //         yield return null;
-
-    //     for (int i = 0; i < maxNotes; i++)
-    //     {
-    //         SpawnNote(i);
-    //         currentIndex++;
-
-    //         double nextSpawnTime = firstSpawnTime
-    //                             + (i + 1) * beatInterval;
-
-    //         while (AudioSettings.dspTime < nextSpawnTime)
-    //             yield return null;
-    //     }
-
-    //     spawningFinished = true;
-    //     CheckGameFinished();
-    // }
+    
 
     private IEnumerator SpawnNotesRoutine()
     {
@@ -405,7 +465,7 @@ public class ObjectManager : MonoBehaviour
                 yield return null;
 
             SpawnNote(i);
-            currentIndex++;
+            //currentIndex++;
 
             nextBeatTime += 60.0 / bpm;
         }
@@ -459,10 +519,23 @@ public class ObjectManager : MonoBehaviour
                 firstBeatTime + totalDuration * progress
                 + beatInterval * 0.5;
 
+            nextRottenTime = AvoidNormalBeatTime(
+                nextRottenTime,
+                firstBeatTime,
+                beatInterval
+            );
+            
             while (AudioSettings.dspTime < nextRottenTime)
                 yield return null;
 
-            SpawnRottenApple();
+            int laneIndex;
+
+            while (!TryGetSafeLane(out laneIndex))
+            {
+                yield return new WaitForSeconds(0.1f);
+            }
+
+            SpawnRottenApple(laneIndex);
         }
 
         rottenSpawningFinished = true;
@@ -503,10 +576,23 @@ public class ObjectManager : MonoBehaviour
                 firstBeatTime + totalDuration * progress
                 + beatInterval * 0.25;
 
+            spawnTime = AvoidNormalBeatTime(
+                spawnTime,
+                firstBeatTime,
+                beatInterval
+            );
+            
             while (AudioSettings.dspTime < spawnTime)
                 yield return null;
 
-            SpawnUnripeApple();
+            int laneIndex;
+
+            while (!TryGetSafeLane(out laneIndex))
+            {
+                yield return new WaitForSeconds(0.1f);
+            }
+
+            SpawnUnripeApple(laneIndex);
         }
 
         unripeSpawningFinished = true;

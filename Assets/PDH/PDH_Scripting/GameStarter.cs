@@ -14,6 +14,12 @@ public class GameStarter : MonoBehaviour
 
     private bool hasStarted = false;
 
+    private void Awake()
+    {
+        Application.targetFrameRate = 120;
+        QualitySettings.vSyncCount = 0;
+    }
+
     private void Start()
     {
         startText.gameObject.SetActive(true);
@@ -23,9 +29,18 @@ public class GameStarter : MonoBehaviour
 
     private void Update()
     {
-        if (!hasStarted &&
+        if (hasStarted)
+            return;
+
+        bool mouseClicked =
             Mouse.current != null &&
-            Mouse.current.leftButton.wasPressedThisFrame)
+            Mouse.current.leftButton.wasPressedThisFrame;
+
+        bool screenTouched =
+            Touchscreen.current != null &&
+            Touchscreen.current.primaryTouch.press.wasPressedThisFrame;
+
+        if (mouseClicked || screenTouched)
         {
             hasStarted = true;
             StartCoroutine(CountdownRoutine());
