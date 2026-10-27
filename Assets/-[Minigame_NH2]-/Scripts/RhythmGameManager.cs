@@ -8,6 +8,7 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(AudioSource))]
 public class RhythmGameManager : MonoBehaviour
 {
+    
 
     [Header("Return To Farm")]
 [SerializeField] private string farmSceneName = "NH2";
