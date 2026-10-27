@@ -1,0 +1,286 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using TMPro;
+using UnityEngine.UI;
+using System.Collections;
+
+public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+{
+    [SerializeField] private Image directionImage;
+    [SerializeField] private Transform progressParent;
+    [SerializeField] private Image progressStepPrefab;
+
+    private Image[] progressSteps;
+    private Vector2 startPosition;
+
+    private float minSwipeDistance = 100f;
+
+    // 6 hướng, nhưng sẽ lặp lại cho 12 nhịp
+    private string[] directions = { "↑", "→", "↓", "←", "↑", "→" };
+
+    private int currentIndex = 0;
+    private bool isCompleted = false;
+    public TreeMinigame treeMinigame;
+
+    public GameObject feedbackPrefab;
+    public Transform feedbackSpawnPoint;
+    public Transform feedbackParent;
+    public Canvas feedbackCanvas;
+    public AudioSource audioSource;
+    public AudioSource chopSound;
+
+    // 12 nhịp
+    private float[] swipeTimes =
+    {
+        0.5f,
+        1.0f,
+        1.5f,
+        2.5f,
+        3.0f,
+        4.0f,
+        4.5f,
+        5.5f,
+        6.0f,
+        7.0f,
+        8.0f,
+        9.0f
+    };
+
+    private int beatIndex = 0;
+    private float currentBeatTime = 0f;
+    private bool canSwipe = false;
+
+
+    void ShowFeedback(string result)
+    {
+        GameObject feedback = Instantiate(
+            feedbackPrefab,
+            feedbackParent
+        );
+
+        Vector2 screenPosition = Camera.main.WorldToScreenPoint(
+            feedbackSpawnPoint.position
+        );
+
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            feedbackCanvas.transform as RectTransform,
+            screenPosition,
+            feedbackCanvas.worldCamera,
+            out Vector2 localPosition
+        );
+
+        feedback.GetComponent<RectTransform>().localPosition = localPosition;
+
+        SwipeFeedback feedbackScript = feedback.GetComponent<SwipeFeedback>();
+        feedbackScript.Show(result);
+    }
+
+
+    private void Start()
+    {
+        directionImage.gameObject.SetActive(false);
+    }
+
+
+    public void OnPointerDown(PointerEventData eventData)
+    {
+        if (isCompleted) return;
+
+        startPosition = eventData.position;
+    }
+
+
+    public void OnPointerUp(PointerEventData eventData)
+    {
+        if (isCompleted) return;
+
+        if (!canSwipe) return;
+
+        canSwipe = false;
+
+        Vector2 swipe = eventData.position - startPosition;
+
+        if (swipe.magnitude < minSwipeDistance)
+        {
+            Debug.Log("VUỐT QUÁ NGẮN");
+            ShowFeedback("MISS");
+            return;
+        }
+
+        string playerDirection;
+
+        if (Mathf.Abs(swipe.x) > Mathf.Abs(swipe.y))
+        {
+            playerDirection = swipe.x > 0 ? "→" : "←";
+        }
+        else
+        {
+            playerDirection = swipe.y > 0 ? "↑" : "↓";
+        }
+
+        CheckDirection(playerDirection);
+    }
+
+
+    private void CheckDirection(string playerDirection)
+    {
+        string correctDirection =
+            directions[(beatIndex - 1) % directions.Length];
+
+        if (playerDirection == correctDirection)
+        {
+            Debug.Log("ĐÚNG! VUỐT " + playerDirection);
+
+            ShowFeedback("PERFECT");
+
+            // Phát tiếng chặt cây
+            chopSound.Play();
+
+            // Tăng progress
+            currentIndex++;
+
+            UpdateProgress();
+
+            // Đủ 12 nhịp
+            if (currentIndex >= swipeTimes.Length)
+            {
+                isCompleted = true;
+
+                Debug.Log("HOÀN THÀNH MINIGAME!");
+            }
+        }
+        else
+        {
+            Debug.Log("SAI! PHẢI VUỐT " + correctDirection);
+
+            ShowFeedback("MISS");
+        }
+    }
+
+
+    private void CreateProgress()
+    {
+        // XÓA TOÀN BỘ progress cũ
+        foreach (Transform child in progressParent)
+        {
+            Destroy(child.gameObject);
+        }
+
+        // TẠO ĐÚNG 12 VÒNG
+        progressSteps = new Image[swipeTimes.Length];
+
+        for (int i = 0; i < swipeTimes.Length; i++)
+        {
+            progressSteps[i] = Instantiate(
+                progressStepPrefab,
+                progressParent
+            );
+        }
+
+        UpdateProgress();
+    }
+
+
+    private void UpdateProgress()
+    {
+        if (progressSteps == null) return;
+
+        for (int i = 0; i < progressSteps.Length; i++)
+        {
+            if (i < currentIndex)
+            {
+                // Đã vuốt đúng → phóng to + màu đen
+                progressSteps[i].transform.localScale = Vector3.one * 1.2f;
+                progressSteps[i].color = Color.black;
+            }
+            else
+            {
+                // Chưa vuốt → kích thước bình thường + màu trắng
+                progressSteps[i].transform.localScale = Vector3.one;
+                progressSteps[i].color = Color.white;
+            }
+        }
+    }
+
+
+    private IEnumerator BeatRoutine()
+    {
+        float startTime = Time.time;
+
+        while (!isCompleted && beatIndex < swipeTimes.Length)
+        {
+            float elapsed = Time.time - startTime;
+
+            if (elapsed >= swipeTimes[beatIndex])
+            {
+                currentBeatTime = swipeTimes[beatIndex];
+
+                string currentDirection = directions[beatIndex % directions.Length];
+
+                UpdateDirectionImage(currentDirection);
+                directionImage.gameObject.SetActive(true);
+
+                canSwipe = true;
+
+                beatIndex++;
+            }
+
+            yield return null;
+        }
+
+        // Chờ nhạc chạy hết
+        yield return new WaitUntil(() => !audioSource.isPlaying);
+
+        // Tắt minigame
+        treeMinigame.CloseMinigame();
+    }
+
+
+    public void ResetMinigame()
+    {
+        // Dừng coroutine cũ
+        StopAllCoroutines();
+
+        // Reset toàn bộ trạng thái
+        beatIndex = 0;
+        currentBeatTime = 0f;
+        canSwipe = false;
+        isCompleted = false;
+        currentIndex = 0;
+
+        // Tạo lại đúng 12 progress
+        CreateProgress();
+
+        directionImage.gameObject.SetActive(false);
+
+        // Chạy nhạc lại từ đầu
+        audioSource.Stop();
+        audioSource.time = 0f;
+        audioSource.Play();
+
+        // Chạy lại nhịp
+        StartCoroutine(BeatRoutine());
+    }
+
+    private void UpdateDirectionImage(string direction)
+    {
+        switch (direction)
+        {
+            case "→":
+                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 0);
+                break;
+
+            case "↓":
+                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
+                break;
+
+            case "←":
+                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 180);
+                break;
+
+            case "↑":
+                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 90);
+                break;
+        }
+    }
+}
