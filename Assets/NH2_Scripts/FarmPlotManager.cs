@@ -28,8 +28,7 @@ public class FarmPlotManager : MonoBehaviour
     private TileBase previewTile;
 
     [Header("Crop")]
-    [SerializeField]
-    private CropData selectedCrop;
+    public CropData selectedCrop; // Đổi thành public để bên ngoài gán vào được
 
     [Header("Progress UI")]
     [SerializeField]

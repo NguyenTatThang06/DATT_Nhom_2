@@ -135,7 +135,7 @@ public class SwipeNoteTile : MonoBehaviour
         }
 
         Debug.Log($"[HOÀN THÀNH] Nốt dài - Làn {laneIndex}");
-        Destroy(gameObject);
+        gameObject.SetActive(false);
     }
 
     private void MissNote()
@@ -154,6 +154,6 @@ public class SwipeNoteTile : MonoBehaviour
         }
 
         Debug.Log($"[MISS] Trượt nốt dài - Làn {laneIndex}");
-        Destroy(gameObject);
+        gameObject.SetActive(false);
     }
 }

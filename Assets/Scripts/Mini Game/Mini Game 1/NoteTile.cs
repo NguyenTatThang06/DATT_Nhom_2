@@ -95,7 +95,7 @@ public class NoteTile : MonoBehaviour
         }
 
         Debug.Log($"[{judgmentResult}] Ấn nốt ngắn - Làn {laneIndex}");
-        Destroy(gameObject);
+        gameObject.SetActive(false);
     }
 
     private void MissNote()
@@ -114,6 +114,21 @@ public class NoteTile : MonoBehaviour
         }
 
         Debug.Log($"[MISS] Trượt nốt ngắn - Làn {laneIndex}");
-        Destroy(gameObject);
+        gameObject.SetActive(false);
+    }
+
+    // HÀM NÀY NHẬN MẢNG ICON TỪ BÊN NGOÀI VÀ RANDOM HIỂN THỊ
+    public void SetupIcon(Sprite[] cropIcons)
+    {
+        if (cropIcons != null && cropIcons.Length > 0)
+        {
+            Image img = GetComponent<Image>();
+            if (img != null)
+            {
+                int randomIndex = Random.Range(0, cropIcons.Length);
+                img.sprite = cropIcons[randomIndex];
+                img.preserveAspect = true; 
+            }
+        }
     }
 }
