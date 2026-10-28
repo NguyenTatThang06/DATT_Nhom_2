@@ -5,6 +5,7 @@ public class TreeMinigame : MonoBehaviour
     public GameObject chopButton;
     public PlayerController playerController;
     public SwipeMinigame swipeMinigame;
+    public TreeCameraZoom cameraZoom;
 
     public void OpenMinigame()
     {
@@ -19,8 +20,13 @@ public class TreeMinigame : MonoBehaviour
     public void CloseMinigame()
     {
         gameObject.SetActive(false);
-        chopButton.SetActive(true);
+        chopButton.SetActive(false);
 
         playerController.enabled = true;
+
+        if (cameraZoom != null)
+        {
+            cameraZoom.ZoomOut();
+        }
     }
 }
