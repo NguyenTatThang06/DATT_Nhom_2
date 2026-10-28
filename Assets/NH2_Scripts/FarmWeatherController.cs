@@ -10,6 +10,14 @@ using Random = UnityEngine.Random;
 
 public class FarmWeatherController : MonoBehaviour
 {
+[Header("Lighting")]
+
+[Header("Street Lights")]
+[SerializeField] private GameObject[] streetLightEffects;
+
+[SerializeField] private bool streetLightsOnDuringRain = true;
+
+
     private enum RainForecastType
     {
         None,
@@ -649,7 +657,8 @@ private void AdvanceDayNightCycleIfNeeded()    {
         }
 
         ApplyDarknessOverlay();
-        UpdateStatusPanels();
+UpdateStreetLightEffects();
+UpdateStatusPanels();
     }
 
     private void ApplyDayNightVisuals(bool night)
@@ -667,7 +676,8 @@ private void AdvanceDayNightCycleIfNeeded()    {
         }
 
         ApplyDarknessOverlay();
-        UpdateStatusPanels();
+UpdateStreetLightEffects();
+UpdateStatusPanels();
     }
 
     private void ApplyDarknessOverlay()
@@ -840,4 +850,28 @@ private void AdvanceDayNightCycleIfNeeded()    {
             activeInstance = null;
         }
     }
+
+    private void UpdateStreetLightEffects()
+{
+    // Ban đêm luôn bật đèn.
+    // Ban ngày bật đèn nếu đang mưa và tùy chọn được bật.
+    bool shouldTurnOn =
+        sessionIsNight ||
+        (streetLightsOnDuringRain && sessionIsRaining);
+
+    if (streetLightEffects == null)
+        return;
+
+    foreach (GameObject lightEffect in streetLightEffects)
+    {
+        if (lightEffect == null)
+            continue;
+
+        if (lightEffect.activeSelf != shouldTurnOn)
+        {
+            lightEffect.SetActive(shouldTurnOn);
+        }
+    }
+}
+
 }
