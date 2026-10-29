@@ -151,6 +151,9 @@ public class FarmWeatherController : MonoBehaviour
     private static double rainStartsAt;
     private static double rainEndsAt;
 
+    private static bool weatherClockPaused;
+private static double weatherClockPausedAt;
+
     [RuntimeInitializeOnLoadMethod(
         RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetRuntimeState()
@@ -172,6 +175,10 @@ public class FarmWeatherController : MonoBehaviour
         currentForecastType = RainForecastType.None;
         rainStartsAt = 0d;
         rainEndsAt = 0d;
+
+        weatherClockPaused = false;
+weatherClockPausedAt = 0d;
+
     }
 
     /// <summary>
@@ -238,6 +245,47 @@ public class FarmWeatherController : MonoBehaviour
         }
     }
 
+    
+public static void PauseWeatherClock()
+{
+    if (weatherClockPaused)
+        return;
+
+    weatherClockPaused = true;
+    weatherClockPausedAt = Time.timeAsDouble;
+
+    Debug.Log("Weather: Đã tạm dừng đồng hồ ngày/đêm và dự báo mưa.");
+}
+
+public static void ResumeWeatherClock()
+{
+    if (!weatherClockPaused)
+        return;
+
+    double now = Time.timeAsDouble;
+    double pausedDuration = Math.Max(
+        0d,
+        now - weatherClockPausedAt
+    );
+
+    // Giữ nguyên thời gian còn lại của chu kỳ ngày/đêm.
+    if (nextDayNightChangeAt > 0d)
+        nextDayNightChangeAt += pausedDuration;
+
+    // Giữ nguyên thời điểm bắt đầu và kết thúc mưa dự báo.
+    if (rainStartsAt > 0d)
+        rainStartsAt += pausedDuration;
+
+    if (rainEndsAt > 0d)
+        rainEndsAt += pausedDuration;
+
+    weatherClockPaused = false;
+    weatherClockPausedAt = 0d;
+
+    Debug.Log("Weather: Tiếp tục đồng hồ ngày/đêm và dự báo mưa.");
+}
+
+
     private IEnumerator Start()
     {
         activeInstance = this;
@@ -258,6 +306,8 @@ public class FarmWeatherController : MonoBehaviour
 
         nightDurationSeconds =
             Math.Max(1d, nightDurationMinutes * 60d);
+        
+        ResumeWeatherClock();
 
         double now = Time.timeAsDouble;
 
@@ -294,8 +344,8 @@ public class FarmWeatherController : MonoBehaviour
 
     private void Update()
     {
-        if (!isInitialized)
-            return;
+        if (!isInitialized || weatherClockPaused)
+    return;
 
         AdvanceDayNightCycleIfNeeded();
 
