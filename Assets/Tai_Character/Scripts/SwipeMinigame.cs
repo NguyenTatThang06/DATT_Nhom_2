@@ -33,7 +33,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public AudioSource audioSource;
     public AudioSource chopSound;
     public Transform tree;
-    
+    public Animator trunkAnimator;
 
     // 12 nhịp
     private float[] swipeTimes =
@@ -88,6 +88,11 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     private void Start()
     {
         directionImage.gameObject.SetActive(false);
+
+        if (trunkAnimator != null)
+        {
+            trunkAnimator.enabled = false;
+        }
     }
 
 
@@ -159,9 +164,12 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
                 isCompleted = true;
                 isFalling = true;
 
-                Debug.Log("ĐỦ 5 PERFECT - CÂY ĐANG ĐỔ!");
-
-                StartCoroutine(FallTree());
+                Debug.Log("ĐỦ 5 PERFECT - TRUNK ĐANG ĐỔ!");
+                    if (trunkAnimator != null)
+                    {
+                        trunkAnimator.enabled = true;
+                        trunkAnimator.SetTrigger("Fall");
+                    }
             }
         }
         else
@@ -331,51 +339,51 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         tree.localRotation = originalRotation;
     }
 
-    private IEnumerator FallTree()
-    {
-        // Chờ một chút sau lần chặt thứ 5
-        yield return new WaitForSeconds(0.2f);
+    // private IEnumerator FallTree()
+    // {
+    //     // Chờ một chút sau lần chặt thứ 5
+    //     yield return new WaitForSeconds(0.2f);
 
-        // Lấy góc hiện tại của cây
-        Quaternion startRotation = tree.localRotation;
+    //     // Lấy góc hiện tại của cây
+    //     Quaternion startRotation = tree.localRotation;
 
-        // Đổ cây 90 độ
-        Quaternion endRotation =
-            startRotation * Quaternion.Euler(0, 0, 90f);
+    //     // Đổ cây 90 độ
+    //     Quaternion endRotation =
+    //         startRotation * Quaternion.Euler(0, 0, 90f);
 
-        // Thời gian cây đổ
-        float duration = 1.5f;
-        float elapsed = 0f;
+    //     // Thời gian cây đổ
+    //     float duration = 1.5f;
+    //     float elapsed = 0f;
 
-        // Từ từ đổ cây
-        while (elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
+    //     // Từ từ đổ cây
+    //     while (elapsed < duration)
+    //     {
+    //         elapsed += Time.deltaTime;
 
-            float t = Mathf.Clamp01(elapsed / duration);
+    //         float t = Mathf.Clamp01(elapsed / duration);
 
-            // Làm chuyển động mượt
-            t = Mathf.SmoothStep(0f, 1f, t);
+    //         // Làm chuyển động mượt
+    //         t = Mathf.SmoothStep(0f, 1f, t);
 
-            tree.localRotation =
-                Quaternion.Slerp(startRotation, endRotation, t);
+    //         tree.localRotation =
+    //             Quaternion.Slerp(startRotation, endRotation, t);
 
-            yield return null;
-        }
+    //         yield return null;
+    //     }
 
-        // Đảm bảo cây nằm hẳn
-        tree.localRotation = endRotation;
+    //     // Đảm bảo cây nằm hẳn
+    //     tree.localRotation = endRotation;
 
-        // Cho cây biến mất
-        tree.gameObject.SetActive(false);
+    //     // Cho cây biến mất
+    //     tree.gameObject.SetActive(false);
 
-        // Đóng minigame
-        treeMinigame.CloseMinigame();
+    //     // Đóng minigame
+    //     treeMinigame.CloseMinigame();
 
-        // TẮT NÚT CHẶT SAU CÙNG
-        if (treeInteract != null)
-        {
-            treeInteract.TreeIsCutDown();
-        }
-    }
+    //     // TẮT NÚT CHẶT SAU CÙNG
+    //     if (treeInteract != null)
+    //     {
+    //         treeInteract.TreeIsCutDown();
+    //     }
+    // }
 }
