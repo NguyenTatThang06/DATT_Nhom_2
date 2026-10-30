@@ -7,6 +7,7 @@ public class ObjectManager : MonoBehaviour
 {
     [Header("UI")]
     [SerializeField] private TMP_Text judgementText;
+    [SerializeField] private TMP_Text comboText;
     public GameObject win70Panel;
     public GameObject win80Panel;
     public GameObject winPanel;
@@ -64,6 +65,8 @@ public class ObjectManager : MonoBehaviour
     private float score = 0f;
     
     //private const float winScore = 8f;
+    private int currentCombo = 0;
+    private int highestCombo = 0;
     private bool gameFinished = false;
 
     //private int currentIndex = 0;
@@ -115,6 +118,7 @@ public class ObjectManager : MonoBehaviour
         if (gameFinished)
             return;
 
+        ResetCombo();
         ActivateUnripeChain();
         StartCoroutine(ShowJudgement("RIPENING"));
     }
@@ -129,6 +133,7 @@ public class ObjectManager : MonoBehaviour
         //spawningFinished = false;
 
         StartCoroutine(SpawnNotesRoutine());
+        //StartCoroutine(SpawnNotesRoutineV2());
         StartCoroutine(SpawnRottenApplesRoutine());
         StartCoroutine(SpawnUnripeApplesRoutine());
     }
@@ -186,10 +191,46 @@ public class ObjectManager : MonoBehaviour
         star100_3.sprite = score >= maxScore ? yellowStar : greenStar;
     }
 
+    private void IncreaseCombo()
+    {
+        currentCombo++;
+        if (currentCombo > highestCombo)
+        {
+            
+            highestCombo = currentCombo;
+        }
+        if (comboText != null)
+        {
+            if(currentCombo >= 2)
+            {
+                comboText.text = $"Combo x{currentCombo}";
+                comboText.gameObject.SetActive(true);
+            }
+            else
+            {
+                comboText.gameObject.SetActive(false);
+            }
+        }
+
+        //Debug.Log($"Current Combo: {currentCombo} | Highest Combo: {highestCombo}");
+    }
+
+    private void ResetCombo()
+    {
+        currentCombo = 0;
+
+        if(comboText != null)
+        {
+            comboText.gameObject.SetActive(false);
+        }
+        //Debug.Log($"Combo Reset | Current: {currentCombo} | Highest: {highestCombo}");
+    }
+
     public void NoteHit()
     {
         if (gameFinished) return;
 
+        IncreaseCombo();
         UpdateScore(1f);
         StartCoroutine(ShowJudgement("PERFECT"));
     }
@@ -198,7 +239,7 @@ public class ObjectManager : MonoBehaviour
     {
         if (gameFinished) return;
 
-        
+        ResetCombo();
         StartCoroutine(ShowJudgement("MISS"));
     }
 
@@ -206,6 +247,7 @@ public class ObjectManager : MonoBehaviour
     {
         if (gameFinished) return;
 
+        ResetCombo();
         UpdateScore(0.5f);
         StartCoroutine(ShowJudgement("GOOD"));
     }
@@ -213,6 +255,7 @@ public class ObjectManager : MonoBehaviour
     {
         if (gameFinished) return;
 
+        ResetCombo();
         UpdateScore(-0.5f);
         StartCoroutine(ShowJudgement("ROTTEN!"));
     }
@@ -276,6 +319,7 @@ public class ObjectManager : MonoBehaviour
 
         return candidateTime;
     }
+
     private void SpawnNote(int index)
     {
         // Choose a random lane.
@@ -301,7 +345,60 @@ public class ObjectManager : MonoBehaviour
         activeNotes++;
     }
 
+    // private void SpawnNormalNoteAtLane(int index, int laneIndex)
+    // {
+    //     RectTransform target = targetCircles[laneIndex];
 
+    //     bool isChainApple = ConsumeUnripeApple();
+
+    //     CircleNote prefabToSpawn = isChainApple
+    //         ? unripeApplePrefab
+    //         : movingCirclePrefab;
+
+    //     CircleNote note = Instantiate(prefabToSpawn, target.parent);
+
+    //     note.gameObject.SetActive(false);
+    //     note.Initialize(target, this, false, isChainApple, false);
+
+    //     RectTransform noteRect = note.GetComponent<RectTransform>();
+    //     noteRect.position = spawnPoints[laneIndex].position;
+
+    //     note.gameObject.SetActive(true);
+
+    //     activeNotes++;
+    // }
+
+    // private void SpawnNoteSafe(int index)
+    // {
+    //     int laneIndex;
+
+    //     if (!FindSafeNormalLane(out laneIndex))
+    //     {
+    //         // Không có lane an toàn thì thử lại sau.
+    //         StartCoroutine(RetrySpawnNormalNote(index));
+    //         return;
+    //     }
+
+    //     RectTransform target = targetCircles[laneIndex];
+
+    //     bool isChainApple = ConsumeUnripeApple();
+
+    //     CircleNote prefabToSpawn = isChainApple
+    //         ? unripeApplePrefab
+    //         : movingCirclePrefab;
+
+    //     CircleNote note = Instantiate(prefabToSpawn, target.parent);
+
+    //     note.gameObject.SetActive(false);
+    //     note.Initialize(target, this, false, isChainApple, false);
+
+    //     RectTransform noteRect = note.GetComponent<RectTransform>();
+    //     noteRect.position = spawnPoints[laneIndex].position;
+
+    //     note.gameObject.SetActive(true);
+
+    //     activeNotes++;
+    // }
 
     private void SpawnRottenApple(int laneIndex)
     {
@@ -432,6 +529,123 @@ public class ObjectManager : MonoBehaviour
         return false;
     }
 
+    // private bool IsLaneOccupiedByHazard(int laneIndex)
+    // {
+    //     CircleNote[] activeNotes =
+    //         FindObjectsByType<CircleNote>(FindObjectsSortMode.None);
+
+    //     foreach (CircleNote note in activeNotes)
+    //     {
+    //         if (note == null || !note.gameObject.activeInHierarchy)
+    //             continue;
+
+    //         if (!note.IsRottenApple && !note.IsUnripeApple)
+    //             continue;
+
+    //         if (note.TargetCircle == targetCircles[laneIndex])
+    //             return true;
+    //     }
+
+    //     return false;
+    // }
+
+    // private bool FindSafeNormalLane(out int laneIndex)
+    // {
+    //     laneIndex = -1;
+
+    //     int laneCount = Mathf.Min(
+    //         targetCircles.Length,
+    //         spawnPoints.Length
+    //     );
+
+    //     if (laneCount == 0)
+    //         return false;
+
+    //     int startIndex = Random.Range(0, laneCount);
+
+    //     for (int i = 0; i < laneCount; i++)
+    //     {
+    //         int candidateLane = (startIndex + i) % laneCount;
+
+    //         if (!IsLaneOccupiedByHazard(candidateLane))
+    //         {
+    //             laneIndex = candidateLane;
+    //             return true;
+    //         }
+    //     }
+
+    //     return false;
+    // }
+
+    // private bool FindLowestRiskLane(out int laneIndex)
+    // {
+    //     laneIndex = -1;
+
+    //     if (targetCircles == null || spawnPoints == null)
+    //         return false;
+
+    //     int laneCount = Mathf.Min(targetCircles.Length, spawnPoints.Length);
+
+    //     if (laneCount == 0)
+    //         return false;
+
+    //     CircleNote[] activeNotes =
+    //         FindObjectsByType<CircleNote>(FindObjectsSortMode.None);
+
+    //     int lowestHazardCount = int.MaxValue;
+    //     int bestLaneCount = 0;
+
+    //     for (int i = 0; i < laneCount; i++)
+    //     {
+    //         if (targetCircles[i] == null)
+    //             continue;
+
+    //         int hazardCount = 0;
+
+    //         foreach (CircleNote note in activeNotes)
+    //         {
+    //             if (note == null || !note.gameObject.activeInHierarchy)
+    //                 continue;
+
+    //             if (!note.IsRottenApple && !note.IsUnripeApple)
+    //                 continue;
+
+    //             if (note.TargetCircle == targetCircles[i])
+    //                 hazardCount++;
+    //         }
+
+    //         if (hazardCount < lowestHazardCount)
+    //         {
+    //             lowestHazardCount = hazardCount;
+    //             laneIndex = i;
+    //             bestLaneCount = 1;
+    //         }
+    //         else if (hazardCount == lowestHazardCount)
+    //         {
+    //             bestLaneCount++;
+
+    //             // Randomly choose between equally safe lanes
+    //             if (Random.Range(0, bestLaneCount) == 0)
+    //                 laneIndex = i;
+    //         }
+    //     }
+
+    //     return laneIndex != -1;
+    // }
+
+    // private int FindAnyLane()
+    // {
+    //     int laneCount = Mathf.Min(
+    //         targetCircles.Length,
+    //         spawnPoints.Length
+    //     );
+
+    //     if (laneCount == 0)
+    //         return -1;
+
+    //     return Random.Range(0, laneCount);
+    // }
+
     private IEnumerator ShowJudgement(string text)
     {
         judgementText.text = text;
@@ -439,7 +653,7 @@ public class ObjectManager : MonoBehaviour
 
         yield return new WaitForSeconds(1f);
 
-        judgementText.gameObject.SetActive(false);
+        //judgementText.gameObject.SetActive(false);
     }
     
     
@@ -465,14 +679,70 @@ public class ObjectManager : MonoBehaviour
                 yield return null;
 
             SpawnNote(i);
+            //SpawnNoteSafe(i);
             //currentIndex++;
 
             nextBeatTime += 60.0 / bpm;
+
+            // while (AudioSettings.dspTime < nextBeatTime)
+            //     yield return null;
+
+            // int laneIndex;
+
+            // while (!FindSafeNormalLane(out laneIndex))
+            // {
+            //     yield return null;
+            // }
+
+            // SpawnNormalNoteAtLane(i, laneIndex);
+
+            // nextBeatTime += 60.0 / bpm;
         }
 
         normalSpawningFinished = true;
         CheckGameFinished();
     }
+
+    // private IEnumerator SpawnNotesRoutineV2()
+    // {
+    //     MusicManager music = FindFirstObjectByType<MusicManager>();
+
+    //     if (music == null)
+    //     {
+    //         normalSpawningFinished = true;
+    //         CheckGameFinished();
+    //         yield break;
+    //     }
+
+    //     // Wait until the song starts
+    //     yield return new WaitUntil(
+    //         () => AudioSettings.dspTime >= music.SongStartTime
+    //     );
+
+    //     double beatInterval = 60.0 / bpm;
+    //     double nextBeatTime = music.SongStartTime
+    //                         + beatInterval
+    //                         - earlyOffset;
+
+    //     for (int i = 0; i < maxNotes; i++)
+    //     {
+    //         // Wait for the scheduled beat
+    //         while (AudioSettings.dspTime < nextBeatTime)
+    //             yield return null;
+
+    //         // Find the lowest-risk lane
+    //         if (FindLowestRiskLane(out int laneIndex))
+    //         {
+    //             SpawnNormalNoteAtLane(i, laneIndex);
+    //         }
+
+    //         // Always advance according to the original beat schedule
+    //         nextBeatTime += beatInterval;
+    //     }
+
+    //     normalSpawningFinished = true;
+    //     CheckGameFinished();
+    // }
 
     private IEnumerator SpawnRottenApplesRoutine()
     {
@@ -599,4 +869,15 @@ public class ObjectManager : MonoBehaviour
         CheckGameFinished();
     }
 
+    // private IEnumerator RetrySpawnNormalNote(int index)
+    // {
+    //     int laneIndex = -1;
+
+    //     while (!FindSafeNormalLane(out laneIndex))
+    //     {
+    //         yield return new WaitForSeconds(0.1f);
+    //     }
+
+    //     SpawnNormalNoteAtLane(index, laneIndex);
+    // }
 }
