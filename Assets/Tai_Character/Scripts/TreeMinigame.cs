@@ -8,6 +8,7 @@ public class TreeMinigame : MonoBehaviour
     public TreeCameraZoom cameraZoom;
     public TreeInteract treeInteract;
     public GameObject closeButton;
+    public GameObject axe;
 
     public void OpenMinigame()
     {
@@ -17,6 +18,12 @@ public class TreeMinigame : MonoBehaviour
         chopButton.SetActive(false);
 
         playerController.enabled = false;
+
+        // Hiện rìu
+        if (axe != null)
+        {
+            axe.SetActive(true);
+        }
 
         swipeMinigame.ResetMinigame();
     }
@@ -28,6 +35,12 @@ public class TreeMinigame : MonoBehaviour
 
         playerController.enabled = true;
 
+        // Ẩn rìu
+        if (axe != null)
+        {
+            axe.SetActive(false);
+        }
+        
         if (cameraZoom != null)
         {
             cameraZoom.ZoomOut();

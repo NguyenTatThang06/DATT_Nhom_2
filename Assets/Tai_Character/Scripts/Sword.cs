@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -8,67 +6,62 @@ public class Sword : MonoBehaviour
     [SerializeField] private GameObject slashAnimPrefab;
     [SerializeField] private Transform slashAnimSpawnPoint;
 
-    private PlayerControls playerControls;
-    private Animator myAnimator;
     private PlayerController playerController;
     private ActiveWeapon activeWeapon;
 
-    private GameObject slashAnim;
-
-    private void Awake() {
+    private void Awake()
+    {
         playerController = GetComponentInParent<PlayerController>();
         activeWeapon = GetComponentInParent<ActiveWeapon>();
-        myAnimator = GetComponent<Animator>();
-        playerControls = new PlayerControls();
     }
 
-    private void OnEnable() {
-        playerControls.Enable();
-    }
-
-    void Start()
+    private void Update()
     {
-        playerControls.Combat.Attack.started += _ => Attack();
-    }
-
-    private void Update() {
         MouseFollowWithOffset();
     }
 
-    private void Attack() {
-        myAnimator.SetTrigger("Attack");
+    // Gọi khi người chơi vuốt PERFECT
+    public void PlaySlash()
+    {
+        if (slashAnimPrefab == null || slashAnimSpawnPoint == null)
+            return;
 
-        slashAnim = Instantiate(slashAnimPrefab, slashAnimSpawnPoint.position, Quaternion.identity);
-        slashAnim.transform.parent = this.transform.parent;
+        GameObject slashAnim = Instantiate(
+            slashAnimPrefab,
+            slashAnimSpawnPoint.position,
+            Quaternion.identity
+        );
+
+        slashAnim.transform.parent = transform.parent;
     }
 
-    public void SwingUpFlipAnim() {
-        slashAnim.gameObject.transform.rotation = Quaternion.Euler(-180, 0, 0);
+    private void MouseFollowWithOffset()
+    {
+        if (playerController == null || activeWeapon == null)
+            return;
 
-        if (playerController.FacingLeft) { 
-            slashAnim.GetComponent<SpriteRenderer>().flipX = true;
-        }
-    }
-
-    public void SwingDownFlipAnim() {
-        slashAnim.gameObject.transform.rotation = Quaternion.Euler(0, 0, 0);
-
-        if (playerController.FacingLeft)
-        {
-            slashAnim.GetComponent<SpriteRenderer>().flipX = true;
-        }
-    }
-
-    private void MouseFollowWithOffset() {
         Vector3 mousePos = Mouse.current.position.ReadValue();
-        Vector3 playerScreenPoint = Camera.main.WorldToScreenPoint(playerController.transform.position);
 
-        float angle = Mathf.Atan2(mousePos.y, mousePos.x) * Mathf.Rad2Deg;
+        Vector3 playerScreenPoint =
+            Camera.main.WorldToScreenPoint(
+                playerController.transform.position
+            );
 
-        if (mousePos.x < playerScreenPoint.x) {
-            activeWeapon.transform.rotation = Quaternion.Euler(0, -180, angle);
-        } else {
-            activeWeapon.transform.rotation = Quaternion.Euler(0, 0, angle);
+        float angle =
+            Mathf.Atan2(
+                mousePos.y - playerScreenPoint.y,
+                mousePos.x - playerScreenPoint.x
+            ) * Mathf.Rad2Deg;
+
+        if (mousePos.x < playerScreenPoint.x)
+        {
+            activeWeapon.transform.rotation =
+                Quaternion.Euler(0, -180, angle);
+        }
+        else
+        {
+            activeWeapon.transform.rotation =
+                Quaternion.Euler(0, 0, angle);
         }
     }
 }

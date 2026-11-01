@@ -39,6 +39,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public TreeCameraZoom cameraZoom;
     public ParticleSystem hitParticles;
     public ParticleSystem endParticles;
+    public Sword axeSword;
 
     // 12 nhịp
     private float[] swipeTimes =
@@ -152,6 +153,13 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
             ShowFeedback("PERFECT");
 
+            // Slash khi PERFECT
+            if (axeSword != null)
+            {
+                axeSword.PlaySlash();
+            }
+
+            // HitParticles
             if (hitParticles != null)
             {
                 hitParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -397,6 +405,12 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             treeMinigame.chopButton.SetActive(false);
             treeMinigame.closeButton.SetActive(false);
             treeMinigame.playerController.enabled = true;
+
+            // Ẩn rìu
+            if (treeMinigame.axe != null)
+            {
+                treeMinigame.axe.SetActive(false);
+            }
         }
 
         // Tắt UI
