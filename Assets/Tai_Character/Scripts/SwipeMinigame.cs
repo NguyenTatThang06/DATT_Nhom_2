@@ -37,6 +37,8 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public Animator trunkAnimator;
     public GameObject patch;
     public TreeCameraZoom cameraZoom;
+    public ParticleSystem hitParticles;
+    public ParticleSystem endParticles;
 
     // 12 nhịp
     private float[] swipeTimes =
@@ -150,6 +152,12 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
             ShowFeedback("PERFECT");
 
+            if (hitParticles != null)
+            {
+                hitParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                hitParticles.Play();
+            }
+
             // Phát tiếng chặt cây
             chopSound.Play();
 
@@ -164,6 +172,12 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             // Đủ 5 lần PERFECT
             if (currentIndex >= 5)
             {
+                if (endParticles != null)
+                {
+                    endParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    endParticles.Play();
+                }
+
                 isCompleted = true;
                 isFalling = true;
 
@@ -297,6 +311,21 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         isFalling = false;
         currentIndex = 0;
 
+        // Hiện lại Trunk và reset alpha
+        if (trunkRenderer != null)
+        {
+            trunkRenderer.gameObject.SetActive(true);
+
+            Color color = trunkRenderer.color;
+            color.a = 1f;
+            trunkRenderer.color = color;
+        }
+
+        if (trunkAnimator != null)
+        {
+            trunkAnimator.enabled = false;
+        }
+
         // tree.gameObject.SetActive(true);
 
         // Tạo lại đúng 12 progress
@@ -370,7 +399,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             treeMinigame.playerController.enabled = true;
         }
 
-        // TẮT UI MINIGAME
+        // Tắt UI
         directionImage.gameObject.SetActive(false);
         progressParent.gameObject.SetActive(false);
 
@@ -379,10 +408,10 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             treeInteract.TreeIsCutDown();
         }
 
-        // Trunk nằm 5 giây
+        // Trunk nằm dưới đất 5 giây
         yield return new WaitForSeconds(5f);
 
-        // Fade từ từ
+        // Fade Trunk từ từ
         float fadeDuration = 2f;
         float time = 0f;
 
@@ -404,6 +433,12 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             yield return null;
         }
 
+        // Đảm bảo alpha = 0
+        Color finalColor = trunkRenderer.color;
+        finalColor.a = 0f;
+        trunkRenderer.color = finalColor;
+
+        // Tắt Trunk
         trunkRenderer.gameObject.SetActive(false);
     }
 }

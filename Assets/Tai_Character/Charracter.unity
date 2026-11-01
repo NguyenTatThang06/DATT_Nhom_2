@@ -1148,6 +1148,8 @@ MonoBehaviour:
   playerController: {fileID: 63633170}
   swipeMinigame: {fileID: 670801565}
   cameraZoom: {fileID: 369731019}
+  treeInteract: {fileID: 853433362}
+  closeButton: {fileID: 727248276}
 --- !u!114 &670801563
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1212,8 +1214,12 @@ MonoBehaviour:
   audioSource: {fileID: 670801566}
   chopSound: {fileID: 670801567}
   tree: {fileID: 1882949806}
+  trunkRenderer: {fileID: 815713278}
   trunkAnimator: {fileID: 815713279}
   patch: {fileID: 319665220}
+  cameraZoom: {fileID: 369731019}
+  hitParticles: {fileID: 1769667412}
+  endParticles: {fileID: 1624796439}
 --- !u!82 &670801566
 AudioSource:
   m_ObjectHideFlags: 0
@@ -1773,6 +1779,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TreeInteract
   chopButton: {fileID: 1867751319}
   cameraZoom: {fileID: 369731019}
+  isChopping: 0
 --- !u!61 &853433363
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -12296,6 +12303,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TreeInteract
   chopButton: {fileID: 1867751319}
   cameraZoom: {fileID: 369731019}
+  isChopping: 0
 --- !u!1 &2052711785
 GameObject:
   m_ObjectHideFlags: 0
