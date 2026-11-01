@@ -7,16 +7,18 @@ public class TreeInteract : MonoBehaviour
 
     // Cây đã bị chặt chưa?
     private bool treeCutDown = false;
-    private bool isChopping = false;
-
+    public bool isChopping = false;
     private void OnTriggerEnter2D(Collider2D other)
     {
         if (other.CompareTag("Player"))
         {
             Debug.Log("PLAYER ĐÃ VÀO VÙNG CHẶT CÂY");
 
+            Debug.Log("CHECK BUTTON: treeCutDown = " + treeCutDown + " | isChopping = " + isChopping);
+
             if (!treeCutDown && !isChopping)
             {
+                Debug.Log("🟢 TREE INTERACT: BẬT NÚT CHẶT");
                 chopButton.SetActive(true);
             }
         }
@@ -30,6 +32,7 @@ public class TreeInteract : MonoBehaviour
 
             if (chopButton != null)
             {
+                Debug.Log("🔴 TREE INTERACT: TẮT NÚT - PLAYER RA KHỎI VÙNG");
                 chopButton.SetActive(false);
             }
         }
@@ -43,6 +46,7 @@ public class TreeInteract : MonoBehaviour
 
         if (chopButton != null)
         {
+            Debug.Log("🔴 TREE INTERACT: TẮT NÚT - CÂY ĐÃ CHẶT XONG");
             chopButton.SetActive(false);
         }
 
@@ -56,6 +60,7 @@ public class TreeInteract : MonoBehaviour
         // Tắt nút ngay khi bấm
         if (chopButton != null)
         {
+            Debug.Log("🔴 TREE INTERACT: TẮT NÚT - BẮT ĐẦU CHẶT");
             chopButton.SetActive(false);
         }
 

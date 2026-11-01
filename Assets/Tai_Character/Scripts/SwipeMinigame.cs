@@ -33,8 +33,10 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public AudioSource audioSource;
     public AudioSource chopSound;
     public Transform tree;
+    public SpriteRenderer trunkRenderer;
     public Animator trunkAnimator;
     public GameObject patch;
+    public TreeCameraZoom cameraZoom;
 
     // 12 nhịp
     private float[] swipeTimes =
@@ -351,17 +353,57 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     private IEnumerator WaitForTrunkFall()
     {
-        // Chờ Animation TrunkFall chạy xong
+        // Chờ Trunk ngã xong
         yield return new WaitForSeconds(1.2f);
 
+        // Zoom camera ra ngay
+        if (cameraZoom != null)
+        {
+            cameraZoom.ZoomOut();
+        }
+
+        // Tắt UI minigame nhưng KHÔNG dừng coroutine
         if (treeMinigame != null)
         {
-            treeMinigame.CloseMinigame();
+            treeMinigame.chopButton.SetActive(false);
+            treeMinigame.closeButton.SetActive(false);
+            treeMinigame.playerController.enabled = true;
         }
+
+        // TẮT UI MINIGAME
+        directionImage.gameObject.SetActive(false);
+        progressParent.gameObject.SetActive(false);
 
         if (treeInteract != null)
         {
             treeInteract.TreeIsCutDown();
         }
+
+        // Trunk nằm 5 giây
+        yield return new WaitForSeconds(5f);
+
+        // Fade từ từ
+        float fadeDuration = 2f;
+        float time = 0f;
+
+        Color startColor = trunkRenderer.color;
+
+        while (time < fadeDuration)
+        {
+            time += Time.deltaTime;
+
+            float alpha = Mathf.Lerp(1f, 0f, time / fadeDuration);
+
+            trunkRenderer.color = new Color(
+                startColor.r,
+                startColor.g,
+                startColor.b,
+                alpha
+            );
+
+            yield return null;
+        }
+
+        trunkRenderer.gameObject.SetActive(false);
     }
 }

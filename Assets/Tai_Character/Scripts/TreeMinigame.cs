@@ -6,9 +6,13 @@ public class TreeMinigame : MonoBehaviour
     public PlayerController playerController;
     public SwipeMinigame swipeMinigame;
     public TreeCameraZoom cameraZoom;
+    public TreeInteract treeInteract;
+    public GameObject closeButton;
 
     public void OpenMinigame()
     {
+        treeInteract.isChopping = true;
+
         gameObject.SetActive(true);
         chopButton.SetActive(false);
 
