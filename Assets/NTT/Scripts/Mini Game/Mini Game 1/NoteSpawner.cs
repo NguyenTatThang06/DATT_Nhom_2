@@ -41,11 +41,16 @@ public class NoteSpawner : MonoBehaviour
 
     void OnEnable() 
     {
+        if (MinigameBridge.SelectedCropData != null)
+        {
+            currentCropData = MinigameBridge.SelectedCropData;
+        }
+
         isGameActive = false;
         if (audioSource != null) audioSource.Stop(); 
         if (progressBar != null) progressBar.value = 0; 
         
-        DeactivateAllNotes(); // Dọn bàn lúc mới mở
+        DeactivateAllNotes();
         LoadBeatmapData();
         StartCoroutine(CountdownRoutine());
     }
@@ -184,7 +189,11 @@ public class NoteSpawner : MonoBehaviour
         foreach (GameObject note in longNotePool) if (note != null) note.SetActive(false);
     }
 
-    public void CloseMiniGame() { gameObject.SetActive(false); }
+    public void CloseMiniGame()
+    {
+        // Load lại Scene Nông trại (Điền đúng tên Scene Farm của bro)
+        UnityEngine.SceneManagement.SceneManager.LoadScene("NH2");
+    }
 
     void OnDisable()
     {
