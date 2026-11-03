@@ -37,7 +37,24 @@ public class SwipeNoteTile : MonoBehaviour
         if (noteImage != null)
         {
             noteImage.color = normalColor;
-            noteImage.raycastTarget = false; 
+            // ĐÃ SỬA: Phải để true thì mới nhận diện sự kiện đè/bấm giữ chuột hoặc cảm ứng
+            noteImage.raycastTarget = true; 
+        }
+    }
+
+    void OnEnable()
+    {
+        // Reset trạng thái khi lấy từ Pool ra tái sử dụng
+        isProcessed = false;
+        isHolding = false;
+        if (noteImage != null) noteImage.color = normalColor;
+    }
+
+    public void Setup(Sprite noteSprite)
+    {
+        if (noteImage != null && noteSprite != null)
+        {
+            noteImage.sprite = noteSprite;
         }
     }
 
@@ -45,8 +62,10 @@ public class SwipeNoteTile : MonoBehaviour
     {
         if (isProcessed) return;
 
+        // Cho nốt rơi xuống
         transform.Translate(Vector3.down * fallSpeed * Time.deltaTime);
 
+        // Tính mép trên (Đuôi nốt)
         float topEdgeY = transform.localPosition.y + (rectTransform.rect.height * (1f - rectTransform.pivot.y));
 
         if (isHolding)
@@ -59,15 +78,19 @@ public class SwipeNoteTile : MonoBehaviour
                 return;
             }
         }
-
-        if (topEdgeY < judgmentLineY - coolDistance - 100f)
+        else
         {
-            MissNote(); 
+            // Nếu không giữ mà mép trên rớt qua vạch phán xét quá xa -> MISS
+            if (topEdgeY < judgmentLineY - coolDistance)
+            {
+                MissNote(); 
+            }
         }
     }
 
     public bool IsInHitZone()
     {
+        // Mép dưới của nốt (Đầu nốt)
         float bottomEdgeY = transform.localPosition.y - (rectTransform.rect.height * rectTransform.pivot.y);
         float distance = Mathf.Abs(bottomEdgeY - judgmentLineY);
         return distance <= coolDistance;
@@ -94,19 +117,17 @@ public class SwipeNoteTile : MonoBehaviour
             return;
         }
 
-        // Gọi UI phán xét
         if (JudgmentUIManager.Instance != null)
         {
             JudgmentUIManager.Instance.ShowJudgment(judgmentResult);
         }
 
-        // Ghi nhận phát đập đầu tiên của nốt dài
         if (RhythmInputManager.Instance != null)
         {
             RhythmInputManager.Instance.RegisterHit(judgmentResult);
         }
 
-        Debug.Log($"[{judgmentResult}] Bắt đầu nốt dài - Làn {laneIndex}");
+        Debug.Log($"[{judgmentResult}] Bắt đầu giữ nốt dài - Làn {laneIndex}");
     }
 
     public void StopHolding()
@@ -128,13 +149,12 @@ public class SwipeNoteTile : MonoBehaviour
             JudgmentUIManager.Instance.ShowJudgment("Perfect");
         }
 
-        // Thưởng thêm 1 Perfect khi giữ hết chiều dài nốt
         if (RhythmInputManager.Instance != null)
         {
             RhythmInputManager.Instance.RegisterHit("Perfect");
         }
 
-        Debug.Log($"[HOÀN THÀNH] Nốt dài - Làn {laneIndex}");
+        Debug.Log($"[HOÀN THÀNH] Giữ hết nốt dài - Làn {laneIndex}");
         gameObject.SetActive(false);
     }
 
@@ -153,7 +173,7 @@ public class SwipeNoteTile : MonoBehaviour
             RhythmInputManager.Instance.RegisterHit("Miss");
         }
 
-        Debug.Log($"[MISS] Trượt nốt dài - Làn {laneIndex}");
+        Debug.Log($"[MISS] Thả tay sớm / Bấm trượt nốt dài - Làn {laneIndex}");
         gameObject.SetActive(false);
     }
 }

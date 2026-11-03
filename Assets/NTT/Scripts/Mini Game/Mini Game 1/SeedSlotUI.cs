@@ -5,7 +5,7 @@ public class SeedSlotUI : MonoBehaviour
 {
     [Header("UI Components")]
     public Image seedIcon;
-    public TMPro.TextMeshProUGUI quantityText; // Nếu dùng TextMeshPro, đổi thành TMPro.TextMeshProUGUI
+    public TMPro.TextMeshProUGUI quantityText; 
     public Button slotButton;
 
     private CropData assignedCrop;
@@ -29,11 +29,20 @@ public class SeedSlotUI : MonoBehaviour
             quantityText.text = "0";
         }
 
-        // Lấy hình ảnh (Giả sử trong CropData của bro có khai báo biến seedSprite hoặc lấy hình gốc rạ/cây con tạm)
-        // Nếu CropData chưa có seedSprite, bro cần mở CropData.cs thêm vào: public Sprite seedSprite;
-        if (crop.seedSprite != null)
+        // GÁN HÌNH VÀ TỰ ĐỘNG BÓP SCALE CHO 3 ICON TO (CÁCH 2)
+        if (crop.seedSprite != null && seedIcon != null)
         {
             seedIcon.sprite = crop.seedSprite;
+
+            // Kiểm tra kích thước khung cắt: Nếu rộng/cao > 500px (3 icon to) -> Tự thu nhỏ 72%
+            if (crop.seedSprite.rect.width > 500f || crop.seedSprite.rect.height > 500f)
+            {
+                seedIcon.transform.localScale = new Vector3(0.77f, 0.77f, 1f);
+            }
+            else
+            {
+                seedIcon.transform.localScale = Vector3.one; // 12 icon chuẩn (340px) giữ nguyên 100%
+            }
         }
 
         // Gắn sự kiện click

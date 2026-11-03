@@ -155,7 +155,6 @@ public class NoteSpawner : MonoBehaviour
         if (data.lane < 0 || data.lane >= lanes.Length) return;
         Transform selectedLane = lanes[data.lane];
 
-        // Lấy nốt từ Pool thay vì Instantiate
         GameObject note = GetPooledNote(data.isLongNote, selectedLane);
         RectTransform rect = note.GetComponent<RectTransform>();
         rect.localScale = Vector3.one;
@@ -169,6 +168,15 @@ public class NoteSpawner : MonoBehaviour
                 swipeScript.laneIndex = data.lane;
                 swipeScript.fallSpeed = fallSpeed; 
                 rect.sizeDelta = new Vector2(rect.sizeDelta.x, fallSpeed * data.duration);
+
+                // ==========================================
+                // ĐÃ SỬA: NẠP ICON CON SÂU DÀI VÀO NOTE TILE
+                // ==========================================
+                if (currentCropData != null && currentCropData.longNoteIcons != null && currentCropData.longNoteIcons.Length > 0)
+                {
+                    // Lấy hình ảnh con sâu dài ở vị trí số 0 (hoặc Random nếu bro có nhiều hình)
+                    swipeScript.Setup(currentCropData.longNoteIcons[0]);
+                }
             }
         }
         else
