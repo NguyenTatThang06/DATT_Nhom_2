@@ -139,6 +139,16 @@ public class FarmWeatherController : MonoBehaviour
     private static double dayDurationSeconds = 240d;
     private static double nightDurationSeconds = 240d;
 
+    // Các thuộc tính chỉ đọc để hệ thống âm thanh truy cập.
+public static bool IsWeatherStateReady =>
+    weatherCycleInitialized && dayNightCycleInitialized;
+
+public static bool IsCurrentlyRaining =>
+    sessionIsRaining;
+
+public static bool IsCurrentlyNight =>
+    sessionIsNight;
+
     // Dự báo thời tiết.
     private static bool weatherCycleInitialized;
     private static bool sessionIsRaining;
