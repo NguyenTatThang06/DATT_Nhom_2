@@ -258,12 +258,23 @@ public class PlayFabAuth : MonoBehaviour
     private void OnLoginSuccess(LoginResult result)
     {
         
+        // if(PlayerDataManager.Instance != null)
+        // {
+        //     PlayerDataManager.Instance.SetPlayerInfo(result.PlayFabId);
+        // }
+        // else
+        // {
+        //     Debug.LogError("Player Data not found!");
+        // }
+
+
         PlayFabClientAPI.GetAccountInfo(
             new GetAccountInfoRequest(),
 
             result =>
             {
                 welcomeText.text = "WELCOME\n" + result.AccountInfo.Username;
+                PlayerDataManager.Instance.SetPlayerInfo(result.AccountInfo.PlayFabId, result.AccountInfo.Username);
             },
 
             error =>
@@ -290,7 +301,8 @@ public class PlayFabAuth : MonoBehaviour
                         {
                             if (email.VerificationStatus.ToString() == "Confirmed")
                             {
-                                
+                                PlayerDataManager.Instance.LoadPlayerData();
+
                                 if(autoLoginToggle.isOn)
                                 {
                                     PlayerPrefs.SetInt(AutoLoginKey, 1);

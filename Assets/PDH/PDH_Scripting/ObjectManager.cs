@@ -286,15 +286,27 @@ public class ObjectManager : MonoBehaviour
         float score80 = maxScore * 0.8f;
         float score100 = maxScore;
 
-        if (score >= score100)
+        if(score >= score100)
+        {
             winPanel.SetActive(true);
-        else if (score >= score80)
+            PlayerDataManager.Instance.AddApple(10);
+        }
+        else if(score >= score80)
+        {
             win80Panel.SetActive(true);
-        else if (score >= score70)
+            PlayerDataManager.Instance.AddApple(10);
+        }
+        else if(score >= score70)
+        {
             win70Panel.SetActive(true);
+            PlayerDataManager.Instance.AddApple(10);
+        }
         else
+        {
             losePanel.SetActive(true);
+        }
     }
+
 
     private double AvoidNormalBeatTime(
         double candidateTime,
@@ -655,6 +667,7 @@ public class ObjectManager : MonoBehaviour
 
         //judgementText.gameObject.SetActive(false);
     }
+    
     
     
 
