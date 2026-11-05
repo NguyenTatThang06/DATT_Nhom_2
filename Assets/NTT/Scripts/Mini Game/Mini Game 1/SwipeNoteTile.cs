@@ -39,13 +39,16 @@ public class SwipeNoteTile : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     }
 
     public void Setup(Sprite noteSprite)
+{
+    // Spawner gọi hàm này thì BẢN CHẤT CHỈ THAY ẢNH CON SÂU ở đầu nốt
+    if (bugIconImage != null && noteSprite != null)
     {
-        // Spawner gọi hàm này thì BẢN CHẤT CHỈ THAY ẢNH CON SÂU ở đầu nốt
-        if (bugIconImage != null && noteSprite != null)
-        {
-            bugIconImage.sprite = noteSprite; 
-        }
+        bugIconImage.sprite = noteSprite; 
+        
+        // Ép icon con sâu lật ngược đầu hướng xuống dưới đất
+        bugIconImage.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
     }
+}
 
     void Update()
     {
