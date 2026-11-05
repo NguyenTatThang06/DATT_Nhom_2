@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 [System.Serializable]
@@ -34,6 +35,7 @@ public class QuestEvent : MonoBehaviour
 {
     [SerializeField] private TMP_Text[] questObjectiveTexts;
     [SerializeField] private QuestData[] questData;
+    [SerializeField] private Button[] questDeleteButtons;
     [Tooltip("Add one row per quest. Assign the Coin, Gem, and Experience icon and amount text in each row.")]
     [SerializeField] private QuestRewardRow[] questRewardSlots;
     [Header("Fallback layout used when no complete reward slot rows are assigned")]
@@ -67,6 +69,7 @@ public class QuestEvent : MonoBehaviour
 
     private readonly List<QuestProgress> activeQuests = new List<QuestProgress>();
     private QuestRewardDisplay[] rewardDisplays;
+    private UnityAction[] deleteButtonHandlers;
     private FishingPuddleSpawnArea spawnArea;
 
     private sealed class QuestProgress
@@ -126,7 +129,84 @@ public class QuestEvent : MonoBehaviour
         }
 
         CreateRewardDisplays();
+        RegisterDeleteButtonHandlers();
         ShowCurrentQuests();
+    }
+
+    private void RegisterDeleteButtonHandlers()
+    {
+        if (questDeleteButtons == null || questDeleteButtons.Length == 0)
+        {
+            return;
+        }
+
+        deleteButtonHandlers = new UnityAction[questDeleteButtons.Length];
+        for (int i = 0; i < questDeleteButtons.Length; i++)
+        {
+            Button deleteButton = questDeleteButtons[i];
+            if (deleteButton == null)
+            {
+                Debug.LogWarning($"Quest delete button at index {i} is not assigned.", this);
+                continue;
+            }
+
+            if (i >= activeQuests.Count)
+            {
+                Debug.LogWarning(
+                    $"Quest delete button at index {i} has no matching active quest.",
+                    this);
+                continue;
+            }
+
+            int questIndex = i;
+            deleteButtonHandlers[i] = () => ReplaceQuest(questIndex);
+            deleteButton.onClick.AddListener(deleteButtonHandlers[i]);
+        }
+    }
+
+    private void ReplaceQuest(int questIndex)
+    {
+        if (questIndex < 0 || questIndex >= activeQuests.Count)
+        {
+            Debug.LogError($"Cannot replace quest at invalid index {questIndex}.", this);
+            return;
+        }
+
+        QuestData replacementData = GetReplacementQuestData(questIndex);
+        if (replacementData == null)
+        {
+            return;
+        }
+
+        activeQuests[questIndex] = CreateQuestProgress(replacementData);
+        ShowCurrentQuests();
+    }
+
+    private QuestData GetReplacementQuestData(int questIndex)
+    {
+        List<QuestData> availableQuests = new List<QuestData>();
+        QuestObjectiveType currentObjectiveType = activeQuests[questIndex].Data.ObjectiveType;
+        foreach (QuestData data in questData)
+        {
+            if (data == null || data.ObjectiveType == currentObjectiveType ||
+                (data.ObjectiveType == QuestObjectiveType.CatchFish && spawnArea == null))
+            {
+                continue;
+            }
+
+            availableQuests.Add(data);
+        }
+
+        if (availableQuests.Count == 0)
+        {
+            Debug.LogWarning(
+                $"No quest with a different objective type is available to replace quest {questIndex + 1}. " +
+                "Add QuestData assets of other objective types to the QuestEvent component.",
+                this);
+            return null;
+        }
+
+        return availableQuests[Random.Range(0, availableQuests.Count)];
     }
 
     public void RegisterSuccessfulCatch(FishingPuddle.Rarity rarity)
@@ -492,6 +572,22 @@ public class QuestEvent : MonoBehaviour
                 return "Huyền thoại";
             default:
                 return "Thường";
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (questDeleteButtons == null || deleteButtonHandlers == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < questDeleteButtons.Length && i < deleteButtonHandlers.Length; i++)
+        {
+            if (questDeleteButtons[i] != null && deleteButtonHandlers[i] != null)
+            {
+                questDeleteButtons[i].onClick.RemoveListener(deleteButtonHandlers[i]);
+            }
         }
     }
 }

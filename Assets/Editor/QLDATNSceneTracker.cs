@@ -42,8 +42,9 @@ namespace QLDATN.ProjectTracker
         private const double MaxContinuousPlayModeSeconds = 900.0;
         private const int AutoClickMinSampleCount = 6;
         private const int UnproductiveFloodThreshold = 24;
-        private const string ClientVersion = "qldatn-unity-3.16.0";
+        private const string ClientVersion = "qldatn-unity-3.17.0";
         private static readonly string PendingUpdatePreference = _D(new byte[]{0x1a,0x1e,0x1d,0x21,0x33,0x20,0x2a,0x2c,0xd1,0xc5,0xdb,0xdd,0xdc,0xf2,0xf2,0xe0,0xe9,0x83,0x8a,0x9b,0x92,0x8c,0xba,0xbc,0xb6,0xb4,0x45,0x41,0x41,0x51,0x42,0x71,0x7b,0x76,0x78,0x14,0x02}, 0x4b);
+        private const string SessionPendingChallengeKey = "QLDATN_PENDING_CHALLENGE";
         private const string SessionLastInteractionKey = "QLDATN_TRACKER_LAST_INTERACTION";
         private const string SessionLastEditActionKey = "QLDATN_TRACKER_LAST_EDIT_ACTION";
         private const string SessionLastSourceActivityKey = "QLDATN_TRACKER_LAST_SOURCE_ACTIVITY";
@@ -540,6 +541,7 @@ namespace QLDATN.ProjectTracker
                 _lastKnownDirty = _isDirty;
                 _lastKnownFocused = IsEditorFocused();
                 QueueSend(CurrentStatus());
+                CheckAndPresentPendingChallenge();
             };
         }
 
@@ -558,6 +560,11 @@ namespace QLDATN.ProjectTracker
             if (!IsConfigured()) return;
             ApplyPendingGitState();
             var now = EditorApplication.timeSinceStartup;
+
+            if (!EditorApplication.isCompiling && HasPendingChallenge())
+            {
+                CheckAndPresentPendingChallenge();
+            }
 
             if (_pendingAssetChanges > 0 && now >= _assetFlushAt)
             {
@@ -1089,6 +1096,7 @@ namespace QLDATN.ProjectTracker
             FinalizePendingUpdate();
             RefreshState(true);
             QueueSend(CurrentStatus(), "COMPILATION_FINISHED");
+            EditorApplication.delayCall += CheckAndPresentPendingChallenge;
         }
 
         private static void OnAssemblyCompilationFinished(
@@ -2583,23 +2591,78 @@ namespace QLDATN.ProjectTracker
 
         private static bool _isChallenging = false;
         private static double _challengeDeadline = 0;
+        private static ChallengePayload _pendingChallenge = null;
+
+        private static bool HasPendingChallenge()
+        {
+            if (_pendingChallenge != null && !string.IsNullOrEmpty(_pendingChallenge.challengeId)) return true;
+            var json = SessionState.GetString(SessionPendingChallengeKey, "");
+            return !string.IsNullOrEmpty(json);
+        }
 
         private static void TryHandleChallenge(string responseBody)
         {
-            if (string.IsNullOrWhiteSpace(responseBody) || _isChallenging) return;
+            if (string.IsNullOrWhiteSpace(responseBody)) return;
             try
             {
                 var response = JsonUtility.FromJson<HeartbeatResponse>(responseBody);
                 if (response?.challenge != null && !string.IsNullOrEmpty(response.challenge.challengeId))
                 {
-                    _isChallenging = true;
-                    var timeout = response.challenge.expiresInSeconds > 0 ? response.challenge.expiresInSeconds : 60;
-                    _challengeDeadline = EditorApplication.timeSinceStartup + timeout;
-                    EditorApplication.Beep();
-                    PresenceChallengeWindow.ShowWindow(response.challenge);
+                    
+                    
+                    
+                    if (EditorApplication.isCompiling)
+                    {
+                        _pendingChallenge = response.challenge;
+                        SessionState.SetString(SessionPendingChallengeKey, JsonUtility.ToJson(response.challenge));
+                        Debug.Log("[QLDATN] Nhận yêu cầu xác thực phiên hiện diện trong khi Unity đang biên dịch (Compiling). Popup xác thực sẽ tự động xuất hiện ngay sau khi biên dịch xong.");
+                        return;
+                    }
+
+                    if (_isChallenging && PresenceChallengeWindow.IsOpen()) return;
+
+                    PresentChallenge(response.challenge);
                 }
             }
             catch {}
+        }
+
+        private static void PresentChallenge(ChallengePayload challenge)
+        {
+            if (challenge == null || string.IsNullOrEmpty(challenge.challengeId)) return;
+            _pendingChallenge = null;
+            SessionState.EraseString(SessionPendingChallengeKey);
+            _isChallenging = true;
+            var timeout = challenge.expiresInSeconds > 0 ? challenge.expiresInSeconds : 60;
+            
+            _challengeDeadline = EditorApplication.timeSinceStartup + timeout;
+            EditorApplication.Beep();
+            PresenceChallengeWindow.ShowWindow(challenge, timeout);
+        }
+
+        private static void CheckAndPresentPendingChallenge()
+        {
+            if (EditorApplication.isCompiling) return;
+            if (_isChallenging && PresenceChallengeWindow.IsOpen()) return;
+
+            ChallengePayload payload = _pendingChallenge;
+            if (payload == null || string.IsNullOrEmpty(payload.challengeId))
+            {
+                var savedJson = SessionState.GetString(SessionPendingChallengeKey, "");
+                if (!string.IsNullOrEmpty(savedJson))
+                {
+                    try
+                    {
+                        payload = JsonUtility.FromJson<ChallengePayload>(savedJson);
+                    }
+                    catch {}
+                }
+            }
+
+            if (payload != null && !string.IsNullOrEmpty(payload.challengeId))
+            {
+                PresentChallenge(payload);
+            }
         }
 
         private class PresenceChallengeWindow : EditorWindow
@@ -2609,8 +2672,15 @@ namespace QLDATN.ProjectTracker
             private string _answer = "";
             private double _deadline;
             private bool _verified = false;
+            private bool _wasCompiling = false;
+            private double _compilingStartTime = 0;
 
-            public static void ShowWindow(ChallengePayload challenge)
+            public static bool IsOpen()
+            {
+                return _instance != null;
+            }
+
+            public static void ShowWindow(ChallengePayload challenge, int timeoutSeconds = 60)
             {
                 if (_instance != null)
                 {
@@ -2618,15 +2688,37 @@ namespace QLDATN.ProjectTracker
                 }
                 _instance = CreateInstance<PresenceChallengeWindow>();
                 _instance._challenge = challenge;
-                _instance._deadline = EditorApplication.timeSinceStartup + (challenge.expiresInSeconds > 0 ? challenge.expiresInSeconds : 60);
+                _instance._deadline = EditorApplication.timeSinceStartup + timeoutSeconds;
                 _instance.titleContent = new GUIContent("QLDATN - Xác thực phiên làm việc");
-                _instance.minSize = new Vector2(380, 160);
-                _instance.maxSize = new Vector2(380, 160);
+                _instance.minSize = new Vector2(400, 180);
+                _instance.maxSize = new Vector2(400, 180);
                 _instance.ShowUtility();
             }
 
             private void OnGUI()
             {
+                
+                if (EditorApplication.isCompiling)
+                {
+                    GUILayout.Space(10);
+                    EditorGUILayout.LabelField("[QLDATN] XÁC THỰC HIỆN DIỆN PHIÊN LÀM VIỆC", EditorStyles.boldLabel);
+                    EditorGUILayout.HelpBox(
+                        "Unity đang biên dịch mã nguồn (Compiling)... Thời gian xác thực đã được TẠM DỪNG.\n\n" +
+                        "Bạn sẽ có thể nhập mã và bấm xác nhận ngay khi Unity biên dịch xong.",
+                        MessageType.Info
+                    );
+                    GUILayout.Space(6);
+                    EditorGUI.BeginDisabledGroup(true);
+                    EditorGUILayout.TextField("Mã xác nhận:", "Đang đợi Unity biên dịch...");
+                    GUILayout.Space(8);
+                    GUI.backgroundColor = Color.gray;
+                    GUILayout.Button("ĐANG BIÊN DỊCH (VUI LÒNG ĐỢI)...", GUILayout.Height(32));
+                    GUI.backgroundColor = Color.white;
+                    EditorGUI.EndDisabledGroup();
+                    Repaint();
+                    return;
+                }
+
                 var remaining = Mathf.Max(0, (float)(_deadline - EditorApplication.timeSinceStartup));
                 GUILayout.Space(10);
                 EditorGUILayout.LabelField("[QLDATN] XÁC THỰC HIỆN DIỆN PHIÊN LÀM VIỆC", EditorStyles.boldLabel);
@@ -2640,6 +2732,12 @@ namespace QLDATN.ProjectTracker
                 _answer = EditorGUILayout.TextField("Mã xác nhận:", _answer);
                 EditorGUI.FocusTextInControl("AnswerField");
 
+                if (Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter))
+                {
+                    SubmitAnswer();
+                    Event.current.Use();
+                }
+
                 GUILayout.Space(8);
                 GUI.backgroundColor = new Color(0.2f, 0.75f, 0.35f);
                 if (GUILayout.Button("XÁC NHẬN (TÔI ĐANG LÀM VIỆC)", GUILayout.Height(32)))
@@ -2652,6 +2750,28 @@ namespace QLDATN.ProjectTracker
 
             private void Update()
             {
+                
+                if (EditorApplication.isCompiling)
+                {
+                    if (!_wasCompiling)
+                    {
+                        _wasCompiling = true;
+                        _compilingStartTime = EditorApplication.timeSinceStartup;
+                    }
+                    return; 
+                }
+
+                
+                if (_wasCompiling)
+                {
+                    _wasCompiling = false;
+                    var pausedDuration = EditorApplication.timeSinceStartup - _compilingStartTime;
+                    _deadline += pausedDuration;
+                    
+                    _deadline = Mathf.Max((float)_deadline, (float)(EditorApplication.timeSinceStartup + 60));
+                    Repaint();
+                }
+
                 if (EditorApplication.timeSinceStartup >= _deadline)
                 {
                     _isChallenging = false;
@@ -2664,6 +2784,19 @@ namespace QLDATN.ProjectTracker
             {
                 _isChallenging = false;
                 _instance = null;
+
+                
+                
+                
+                if (EditorApplication.isCompiling)
+                {
+                    if (_challenge != null && !string.IsNullOrEmpty(_challenge.challengeId))
+                    {
+                        SessionState.SetString(SessionPendingChallengeKey, JsonUtility.ToJson(_challenge));
+                    }
+                    return;
+                }
+
                 if (!_verified)
                 {
                     _autoClickDetected = true;
@@ -2710,6 +2843,8 @@ namespace QLDATN.ProjectTracker
                     {
                         _verified = true;
                         _isChallenging = false;
+                        _pendingChallenge = null;
+                        SessionState.EraseString(SessionPendingChallengeKey);
                         _autoClickDetected = false;
                         RecordEditorInteraction(true);
                         EditorUtility.DisplayDialog("QLDATN", "Xác thực phiên làm việc thành công!", "Đóng");
@@ -2733,12 +2868,16 @@ namespace QLDATN.ProjectTracker
                         catch {}
                         EditorUtility.DisplayDialog("QLDATN", errorMsg, "Đóng");
                         _isChallenging = false;
+                        _pendingChallenge = null;
+                        SessionState.EraseString(SessionPendingChallengeKey);
                         Close();
                     }
                 }
                 catch
                 {
                     _isChallenging = false;
+                    _pendingChallenge = null;
+                    SessionState.EraseString(SessionPendingChallengeKey);
                     Close();
                 }
             }

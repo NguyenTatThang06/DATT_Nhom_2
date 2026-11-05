@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
@@ -26,9 +28,27 @@ public class Shop : MonoBehaviour
 
     [SerializeField] private GameObject shopPanel;
     [SerializeField] private PurchaseOption[] purchaseOptions;
+    [SerializeField, Tooltip("UI area that receives horizontal drag input.")]
+    private RectTransform swipeArea;
+    [SerializeField, Tooltip("Parent RectTransform containing all panels as direct children.")]
+    private RectTransform panelContainer;
+    [SerializeField, Tooltip("Panels ordered from first to last, left to right.")]
+    private RectTransform[] swipePanels;
+    [SerializeField, Min(0f)] private float panelSnapDuration = 0.15f;
 
     private Button button;
     private ItemData equippedItem;
+    private EventTrigger swipeEventTrigger;
+    private bool createdSwipeEventTrigger;
+    private Vector2 pointerStartPosition;
+    private Vector2 containerStartPosition;
+    private Vector2 containerOriginPosition;
+    private bool isDraggingPanels;
+    private float[] panelOffsets;
+    private Coroutine snapCoroutine;
+    private EventTrigger.Entry beginDragEntry;
+    private EventTrigger.Entry dragEntry;
+    private EventTrigger.Entry endDragEntry;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetEquippedRod()
@@ -63,6 +83,8 @@ public class Shop : MonoBehaviour
 
     private void Start()
     {
+        InitializePanelSwipe();
+
         if (InventoryManager.Instance == null)
         {
             Debug.LogError($"{name}: Không tìm thấy InventoryManager trong scene.", this);
@@ -108,6 +130,192 @@ public class Shop : MonoBehaviour
         }
 
         shopPanel.SetActive(true);
+    }
+
+    private void InitializePanelSwipe()
+    {
+        bool swipeIsUnconfigured = swipeArea == null && panelContainer == null &&
+                                   (swipePanels == null || swipePanels.Length == 0);
+        if (swipeIsUnconfigured)
+        {
+            return;
+        }
+
+        if (swipeArea == null || panelContainer == null || swipePanels == null || swipePanels.Length == 0)
+        {
+            Debug.LogError(
+                $"{name}: Cần gán Swipe Area, Panel Container và ít nhất một panel trong Inspector.",
+                this);
+            return;
+        }
+
+        if (!(panelContainer.parent is RectTransform))
+        {
+            Debug.LogError($"{name}: Panel Container phải nằm dưới một RectTransform.", this);
+            return;
+        }
+
+        for (int i = 0; i < swipePanels.Length; i++)
+        {
+            if (swipePanels[i] == null || swipePanels[i].parent != panelContainer)
+            {
+                Debug.LogError(
+                    $"{name}: Panel ở ô {i} chưa được gán hoặc không phải con trực tiếp của Panel Container.",
+                    this);
+                return;
+            }
+        }
+
+        containerOriginPosition = panelContainer.anchoredPosition;
+        panelOffsets = new float[swipePanels.Length];
+        float firstPanelPositionX = swipePanels[0].localPosition.x;
+        for (int i = 0; i < swipePanels.Length; i++)
+        {
+            panelOffsets[i] = swipePanels[i].localPosition.x - firstPanelPositionX;
+            if (i > 0 && panelOffsets[i] <= panelOffsets[i - 1])
+            {
+                Debug.LogError(
+                    $"{name}: Swipe Panels phải được gán theo thứ tự từ trái sang phải và có vị trí X tăng dần.",
+                    this);
+                panelOffsets = null;
+                return;
+            }
+        }
+
+        swipeEventTrigger = swipeArea.GetComponent<EventTrigger>();
+        if (swipeEventTrigger == null)
+        {
+            swipeEventTrigger = swipeArea.gameObject.AddComponent<EventTrigger>();
+            createdSwipeEventTrigger = true;
+        }
+
+        beginDragEntry = AddSwipeEvent(EventTriggerType.BeginDrag, OnSwipeBeginDrag);
+        dragEntry = AddSwipeEvent(EventTriggerType.Drag, OnSwipeDrag);
+        endDragEntry = AddSwipeEvent(EventTriggerType.EndDrag, OnSwipeEndDrag);
+    }
+
+    private EventTrigger.Entry AddSwipeEvent(
+        EventTriggerType eventType,
+        UnityAction<BaseEventData> callback)
+    {
+        EventTrigger.Entry entry = new EventTrigger.Entry { eventID = eventType };
+        entry.callback.AddListener(callback);
+
+        if (swipeEventTrigger.triggers == null)
+        {
+            swipeEventTrigger.triggers = new System.Collections.Generic.List<EventTrigger.Entry>();
+        }
+
+        swipeEventTrigger.triggers.Add(entry);
+        return entry;
+    }
+
+    private void OnSwipeBeginDrag(BaseEventData eventData)
+    {
+        isDraggingPanels = false;
+        PointerEventData pointerEvent = eventData as PointerEventData;
+        if (pointerEvent == null ||
+            !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                panelContainer.parent as RectTransform,
+                pointerEvent.position,
+                pointerEvent.pressEventCamera,
+                out pointerStartPosition))
+        {
+            return;
+        }
+
+        if (snapCoroutine != null)
+        {
+            StopCoroutine(snapCoroutine);
+            snapCoroutine = null;
+        }
+
+        containerStartPosition = panelContainer.anchoredPosition;
+        isDraggingPanels = true;
+    }
+
+    private void OnSwipeDrag(BaseEventData eventData)
+    {
+        if (!isDraggingPanels)
+        {
+            return;
+        }
+
+        PointerEventData pointerEvent = eventData as PointerEventData;
+        if (pointerEvent == null ||
+            !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                panelContainer.parent as RectTransform,
+                pointerEvent.position,
+                pointerEvent.pressEventCamera,
+                out Vector2 currentPointerPosition))
+        {
+            return;
+        }
+
+        float dragDelta = currentPointerPosition.x - pointerStartPosition.x;
+        float minimumX = containerOriginPosition.x - panelOffsets[panelOffsets.Length - 1];
+        float maximumX = containerOriginPosition.x;
+        Vector2 position = panelContainer.anchoredPosition;
+        position.x = Mathf.Clamp(containerStartPosition.x + dragDelta, minimumX, maximumX);
+        panelContainer.anchoredPosition = position;
+    }
+
+    private void OnSwipeEndDrag(BaseEventData eventData)
+    {
+        if (!isDraggingPanels)
+        {
+            return;
+        }
+
+        isDraggingPanels = false;
+        float currentOffset = containerOriginPosition.x - panelContainer.anchoredPosition.x;
+        int targetPanel = 0;
+        float closestDistance = Mathf.Abs(currentOffset - panelOffsets[0]);
+        for (int i = 1; i < panelOffsets.Length; i++)
+        {
+            float distance = Mathf.Abs(currentOffset - panelOffsets[i]);
+            if (distance < closestDistance)
+            {
+                targetPanel = i;
+                closestDistance = distance;
+            }
+        }
+
+        float targetX = containerOriginPosition.x - panelOffsets[targetPanel];
+
+        if (snapCoroutine != null)
+        {
+            StopCoroutine(snapCoroutine);
+        }
+
+        snapCoroutine = StartCoroutine(SnapToPanel(targetX));
+    }
+
+    private IEnumerator SnapToPanel(float targetX)
+    {
+        Vector2 startPosition = panelContainer.anchoredPosition;
+        if (panelSnapDuration <= 0f)
+        {
+            panelContainer.anchoredPosition = new Vector2(targetX, startPosition.y);
+            snapCoroutine = null;
+            yield break;
+        }
+
+        float elapsedTime = 0f;
+        while (elapsedTime < panelSnapDuration)
+        {
+            elapsedTime += Time.unscaledDeltaTime;
+            float progress = Mathf.Clamp01(elapsedTime / panelSnapDuration);
+            float easedProgress = progress * progress * (3f - 2f * progress);
+            panelContainer.anchoredPosition = Vector2.Lerp(
+                startPosition,
+                new Vector2(targetX, startPosition.y),
+                easedProgress);
+            yield return null;
+        }
+
+        panelContainer.anchoredPosition = new Vector2(targetX, startPosition.y);
+        snapCoroutine = null;
     }
 
     private void HandlePurchaseButton(PurchaseOption option)
@@ -263,6 +471,20 @@ public class Shop : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (snapCoroutine != null)
+        {
+            StopCoroutine(snapCoroutine);
+        }
+
+        RemoveSwipeEvent(beginDragEntry, OnSwipeBeginDrag);
+        RemoveSwipeEvent(dragEntry, OnSwipeDrag);
+        RemoveSwipeEvent(endDragEntry, OnSwipeEndDrag);
+
+        if (createdSwipeEventTrigger && swipeEventTrigger != null)
+        {
+            Destroy(swipeEventTrigger);
+        }
+
         if (button != null)
         {
             button.onClick.RemoveListener(OpenShop);
@@ -277,6 +499,16 @@ public class Shop : MonoBehaviour
                     option.button.onClick.RemoveListener(option.clickHandler);
                 }
             }
+        }
+    }
+
+    private static void RemoveSwipeEvent(
+        EventTrigger.Entry entry,
+        UnityAction<BaseEventData> callback)
+    {
+        if (entry != null)
+        {
+            entry.callback.RemoveListener(callback);
         }
     }
 }
