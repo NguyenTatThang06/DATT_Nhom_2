@@ -297,4 +297,6 @@ public class RhythmInputManager : MonoBehaviour
         foreach (SwipeNoteTile note in allNotes) if (note.laneIndex == laneIndex && note.isHolding) return note;
         return null;
     }
+
+    
 }
