@@ -344,4 +344,64 @@ public class FarmPlotManager : MonoBehaviour
         TilemapRenderer renderer = farmSoilPreviewTilemap.GetComponent<TilemapRenderer>();
         if (renderer != null) renderer.sortingOrder = 100;
     }
+
+    // ============================================================
+    // DỒN DỮ LIỆU LƯU & TẢI Ô ĐẤT VỚI PLAYFAB
+    // ============================================================
+
+    public void SavePlotsToCloud()
+    {
+        if (FarmDataManager.Instance == null) return;
+
+        FarmDataManager.Instance.Data.plots.Clear();
+
+        foreach (var pair in plots)
+        {
+            Vector3Int origin = pair.Key;
+            FarmPlot plot = pair.Value;
+
+            PlotSaveData saveData = new PlotSaveData
+            {
+                x = origin.x,
+                y = origin.y,
+                z = origin.z,
+                state = plot.State.ToString(),
+                cropName = plot.CurrentCropData != null ? plot.CurrentCropData.cropName : "",
+                hasBug = plot.HasBugEvent
+            };
+
+            FarmDataManager.Instance.Data.plots.Add(saveData);
+        }
+
+        FarmDataManager.Instance.SaveFarmData();
+        Debug.Log("[FarmPlotManager] Đã lưu dữ liệu Ô đất lên PlayFab!");
+    }
+
+    public void LoadPlotsFromCloud()
+    {
+        if (FarmDataManager.Instance == null) return;
+
+        var cloudPlots = FarmDataManager.Instance.Data.plots;
+        if (cloudPlots == null || cloudPlots.Count == 0) return;
+
+        foreach (var saveData in cloudPlots)
+        {
+            Vector3Int origin = new Vector3Int(saveData.x, saveData.y, saveData.z);
+
+            // 1. Vẽ lại Tile đất trên Tilemap nếu chưa có
+            if (!farmSoilTilemap.HasTile(origin))
+            {
+                farmSoilTilemap.SetTile(origin, soilTile);
+                foreach (Vector3Int offset in footprintOffsets)
+                {
+                    Vector3Int target = origin + offset;
+                    occupiedCells.Add(target);
+                    cellToPlotOrigin[target] = origin;
+                }
+                CreatePlotObject(origin);
+            }
+        }
+
+        Debug.Log("[FarmPlotManager] Đã tái tạo thành công Ô đất từ PlayFab!");
+    }
 }

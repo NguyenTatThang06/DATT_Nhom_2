@@ -303,6 +303,9 @@ public class PlayFabAuth : MonoBehaviour
                             {
                                 PlayerDataManager.Instance.LoadPlayerData();
 
+                                // Dòng này t chèn vô (Thắng):
+                                FarmDataManager.Instance.LoadFarmData();
+
                                 if(autoLoginToggle.isOn)
                                 {
                                     PlayerPrefs.SetInt(AutoLoginKey, 1);

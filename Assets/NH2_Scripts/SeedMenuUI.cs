@@ -36,42 +36,26 @@ public class SeedMenuUI : MonoBehaviour
         }
     }
 
-    // Hàm này sẽ xóa nút cũ và đẻ ra nút mới dựa trên số lượng trong kho
-    // public void RefreshSeedMenu()
-    // {
-    //     // 1. Xóa sạch các nút cũ trong bảng
-    //     foreach (Transform child in slotContainer)
-    //     {
-    //         Destroy(child.gameObject);
-    //     }
-
-    //     // 2. Lặp qua tất cả các loại hạt giống có trong game
-    //     foreach (CropData crop in allAvailableCrops)
-    //     {
-    //         // TÌM SỐ LƯỢNG TRONG KHO (bro cần sửa dòng này cho khớp với hàm check của InventoryManager team bro)
-    //         // Ví dụ: int currentAmount = InventoryManager.Instance.GetItemAmount(crop.seedItemData);
-    //         // Hiện tại tôi mock số giả là 5, bro nhớ gắn hàm kho vào nhé!
-    //         int currentAmount = 5; 
-
-    //         // Đẻ ra 1 nút mới
-    //         GameObject newSlotObj = Instantiate(seedSlotPrefab, slotContainer);
-    //         SeedSlotUI slotUI = newSlotObj.GetComponent<SeedSlotUI>();
-            
-    //         if (slotUI != null)
-    //         {
-    //             slotUI.SetupSlot(crop, currentAmount, this);
-    //         }
-    //     }
-    // }
-
     public void RefreshSeedMenu()
     {
         foreach (Transform child in slotContainer) Destroy(child.gameObject);
 
         foreach (CropData crop in allAvailableCrops)
         {
-            // BỎ QUA KIỂM TRA KHO, ÉP LUÔN CÓ 99 HẠT ĐỂ TEST UI VÀ GIEO TRỒNG
-            int currentAmount = 99; 
+            int currentAmount = 0;
+
+            // Đọc số lượng thực tế từ InventoryManager
+            if (InventoryManager.Instance != null)
+            {
+                // Tìm trong kho xem có hạt giống tương ứng với tên cây này không
+                foreach (var slot in InventoryManager.Instance.slots)
+                {
+                    if (!slot.IsEmpty && slot.itemData.itemType == ItemType.Seed && slot.itemData.itemName.Contains(crop.cropName))
+                    {
+                        currentAmount += slot.quantity;
+                    }
+                }
+            }
 
             GameObject newSlotObj = Instantiate(seedSlotPrefab, slotContainer);
             SeedSlotUI slotUI = newSlotObj.GetComponent<SeedSlotUI>();
