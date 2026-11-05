@@ -21,6 +21,14 @@ public class CircleNote : MonoBehaviour
     private bool canActivateChain = false;
 
     public float MoveTime => moveTime;
+    
+    // public float GlowTime => glowTime;
+
+    // public bool IsRottenApple => isRottenApple;
+
+    // public bool IsUnripeApple => isUnripeApple;
+
+    // public RectTransform TargetCircle => targetCircle;
 
     private Vector3 glowStartScale;
 
@@ -158,7 +166,11 @@ public class CircleNote : MonoBehaviour
                 if (!resultShown)
                 {
                     resultShown = true;
-                    objectManager.NoteMiss();
+                    if(!isUnripeApple && !isRottenApple)
+                    {
+                        objectManager.NoteMiss();
+                    }
+                    
                 }
 
                 gameObject.SetActive(false);
