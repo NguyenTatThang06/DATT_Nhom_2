@@ -37,31 +37,30 @@ public class SeedMenuUI : MonoBehaviour
     }
 
     public void RefreshSeedMenu()
+{
+    foreach (Transform child in slotContainer) Destroy(child.gameObject);
+
+    foreach (CropData crop in allAvailableCrops)
     {
-        foreach (Transform child in slotContainer) Destroy(child.gameObject);
+        int currentAmount = 0;
 
-        foreach (CropData crop in allAvailableCrops)
+        if (InventoryManager.Instance != null)
         {
-            int currentAmount = 0;
-
-            // Đọc số lượng thực tế từ InventoryManager
-            if (InventoryManager.Instance != null)
+            foreach (var slot in InventoryManager.Instance.slots)
             {
-                // Tìm trong kho xem có hạt giống tương ứng với tên cây này không
-                foreach (var slot in InventoryManager.Instance.slots)
+                // ĐỔI LẠI SO SÁNH itemName BẰNG CHÍNH XÁC cropName ĐỂ KHÔNG BỊ NHẬN NHẦM
+                if (!slot.IsEmpty && slot.itemData.itemType == ItemType.Seed && slot.itemData.itemName == crop.cropName)
                 {
-                    if (!slot.IsEmpty && slot.itemData.itemType == ItemType.Seed && slot.itemData.itemName.Contains(crop.cropName))
-                    {
-                        currentAmount += slot.quantity;
-                    }
+                    currentAmount += slot.quantity;
                 }
             }
-
-            GameObject newSlotObj = Instantiate(seedSlotPrefab, slotContainer);
-            SeedSlotUI slotUI = newSlotObj.GetComponent<SeedSlotUI>();
-            if (slotUI != null) slotUI.SetupSlot(crop, currentAmount, this);
         }
+
+        GameObject newSlotObj = Instantiate(seedSlotPrefab, slotContainer);
+        SeedSlotUI slotUI = newSlotObj.GetComponent<SeedSlotUI>();
+        if (slotUI != null) slotUI.SetupSlot(crop, currentAmount, this);
     }
+}
 
     public void OnSeedSelected(CropData chosenCrop)
     {

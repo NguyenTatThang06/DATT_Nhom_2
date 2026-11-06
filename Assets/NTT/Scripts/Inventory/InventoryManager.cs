@@ -23,7 +23,7 @@ public class InventoryManager : MonoBehaviour
         if (Instance == null)
         {
             Instance = this;
-            transform.SetParent(null); // Tự tách khỏi Object cha để loại bỏ warning DontDestroyOnLoad
+            // transform.SetParent(null); // Tự tách khỏi Object cha để loại bỏ warning DontDestroyOnLoad
             DontDestroyOnLoad(gameObject);
 
             // TỰ ĐỘNG NẠP DATABASE ITEM TỪ RESOURCES/INVENTORY ITEMS
