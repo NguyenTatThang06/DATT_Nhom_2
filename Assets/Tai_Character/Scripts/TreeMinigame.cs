@@ -27,7 +27,7 @@ public class TreeMinigame : MonoBehaviour
 
         swipeMinigame.ResetMinigame();
     }
-
+    
     public void CloseMinigame()
     {
         gameObject.SetActive(false);
@@ -35,12 +35,18 @@ public class TreeMinigame : MonoBehaviour
 
         playerController.enabled = true;
 
+        // Reset trạng thái đang chặt
+        if (treeInteract != null)
+        {
+            treeInteract.isChopping = false;
+        }
+
         // Ẩn rìu
         if (axe != null)
         {
             axe.SetActive(false);
         }
-        
+
         if (cameraZoom != null)
         {
             cameraZoom.ZoomOut();

@@ -8,11 +8,14 @@ public class Sword : MonoBehaviour
 
     private PlayerController playerController;
     private ActiveWeapon activeWeapon;
+    private Animator myAnimator;
+    private GameObject slashAnim;
 
     private void Awake()
     {
         playerController = GetComponentInParent<PlayerController>();
         activeWeapon = GetComponentInParent<ActiveWeapon>();
+        myAnimator = GetComponent<Animator>();
     }
 
     private void Update()
@@ -23,10 +26,15 @@ public class Sword : MonoBehaviour
     // Gọi khi người chơi vuốt PERFECT
     public void PlaySlash()
     {
+        if (myAnimator != null)
+        {
+            myAnimator.SetTrigger("Attack");
+        }
+
         if (slashAnimPrefab == null || slashAnimSpawnPoint == null)
             return;
 
-        GameObject slashAnim = Instantiate(
+        slashAnim = Instantiate(
             slashAnimPrefab,
             slashAnimSpawnPoint.position,
             Quaternion.identity
@@ -62,6 +70,29 @@ public class Sword : MonoBehaviour
         {
             activeWeapon.transform.rotation =
                 Quaternion.Euler(0, 0, angle);
+        }
+    }
+    public void SwingDownFlipAnim()
+    {
+        if (slashAnim == null) return;
+
+        slashAnim.transform.rotation = Quaternion.Euler(0, 0, 0);
+
+        if (playerController.FacingLeft)
+        {
+            slashAnim.GetComponent<SpriteRenderer>().flipX = true;
+        }
+    }
+
+    public void SwingUpFlipAnim()
+    {
+        if (slashAnim == null) return;
+
+        slashAnim.transform.rotation = Quaternion.Euler(-180, 0, 0);
+
+        if (playerController.FacingLeft)
+        {
+            slashAnim.GetComponent<SpriteRenderer>().flipX = true;
         }
     }
 }
