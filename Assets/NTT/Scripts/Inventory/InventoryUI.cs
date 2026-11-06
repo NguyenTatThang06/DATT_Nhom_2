@@ -11,21 +11,24 @@ public class InventoryUI : MonoBehaviour
     public event Action OnClosed;
 
     [Header("Inventory Window Panel")]
-    [SerializeField] private GameObject inventoryPanel; // Panel tổng bật/tắt toàn bộ kho
+    [SerializeField] private GameObject inventoryPanel; 
 
     [Header("Scroll View Config")]
-    [SerializeField] private Transform contentContainer;    // Kéo đối tượng 'Content' bên trong ScrollView vào đây
-    [SerializeField] private GameObject slotPrefab;         // Kéo file Prefab SlotPrefab vào đây
+    [SerializeField] private Transform contentContainer;    
+    [SerializeField] private GameObject slotPrefab;         
 
     [Header("Close Button")]
     [SerializeField] private Button closeButton;
 
     [Header("Notification UI")]
-    [SerializeField] private TextMeshProUGUI notificationText; // Kéo Txt_Notification vào đây để hiện thông báo
-    [SerializeField] private float notificationDuration = 2f;    // Thời gian hiển thị thông báo (giây)
+    [SerializeField] private TextMeshProUGUI notificationText; 
+    [SerializeField] private float notificationDuration = 2f;    
+
+    [Header("Capacity Display (Sức chứa)")]
+    [SerializeField] private TextMeshProUGUI capacityText; // Kéo Text "Total 9999/9999" vào đây
 
     private List<SlotUI> slotUIs = new List<SlotUI>();
-    private ItemType? currentFilterType = null; // Bộ lọc danh mục hiện tại (null = Tất cả)
+    private ItemType? currentFilterType = null; 
     private Coroutine hideNotificationRoutine;
 
     private void Awake()
@@ -40,11 +43,9 @@ public class InventoryUI : MonoBehaviour
             closeButton.onClick.AddListener(CloseInventory);
         }
 
-        // Ban đầu đóng kho
         inventoryPanel.SetActive(false);
         IsOpen = false;
 
-        // Ẩn thông báo lúc đầu
         if (notificationText != null)
         {
             notificationText.gameObject.SetActive(false);
@@ -64,13 +65,8 @@ public class InventoryUI : MonoBehaviour
 
     private void Update()
     {
-        if (!IsOpen)
-            return;
+        if (!IsOpen || Keyboard.current == null) return;
 
-        if (Keyboard.current == null)
-            return;
-
-        // Nhấn ESC để đóng kho
         if (Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             CloseInventory();
@@ -78,41 +74,17 @@ public class InventoryUI : MonoBehaviour
     }
 
     // ============================================================
-    // HỆ THỐNG LỌC THEO TAB (GẮN VÀO NÚT BẤM TAB TRÊN UI)
+    // HỆ THỐNG LỌC THEO TAB 
     // ============================================================
 
-    public void FilterAll()
-    {
-        currentFilterType = null;
-        UpdateInventoryUI();
-    }
-
-    public void FilterSeed()
-    {
-        currentFilterType = ItemType.Seed;
-        UpdateInventoryUI();
-    }
-
-    public void FilterCrop()
-    {
-        currentFilterType = ItemType.Crop;
-        UpdateInventoryUI();
-    }
-
-    public void FilterAnimalProduct()
-    {
-        currentFilterType = ItemType.AnimalProduct;
-        UpdateInventoryUI();
-    }
-
-    public void FilterCD()
-    {
-        currentFilterType = ItemType.CD;
-        UpdateInventoryUI();
-    }
+    public void FilterAll() { currentFilterType = null; UpdateInventoryUI(); }
+    public void FilterSeed() { currentFilterType = ItemType.Seed; UpdateInventoryUI(); }
+    public void FilterCrop() { currentFilterType = ItemType.Crop; UpdateInventoryUI(); }
+    public void FilterAnimalProduct() { currentFilterType = ItemType.AnimalProduct; UpdateInventoryUI(); }
+    public void FilterCD() { currentFilterType = ItemType.CD; UpdateInventoryUI(); }
 
     // ============================================================
-    // CẬP NHẬT GIAO DIỆN KHO (DYNAMIC SPAWN TRONG SCROLL VIEW)
+    // CẬP NHẬT GIAO DIỆN KHO & TEXT SỨC CHỨA
     // ============================================================
 
     public void UpdateInventoryUI()
@@ -121,14 +93,16 @@ public class InventoryUI : MonoBehaviour
             return;
 
         List<InventorySlot> serverSlots = InventoryManager.Instance.slots;
-
-        // Bước 1: Lọc các ô thỏa mãn điều kiện Tab và KHÔNG TRỐNG (!slot.IsEmpty)
         List<InventorySlot> validSlots = new List<InventorySlot>();
+        int totalUsedSlotsInWholeInventory = 0; // Đếm tổng ô đã dùng trong toàn bộ kho
 
+        // Bước 1: Lọc item theo Tab
         foreach (var slot in serverSlots)
         {
             if (!slot.IsEmpty)
             {
+                totalUsedSlotsInWholeInventory++;
+                
                 if (currentFilterType == null || slot.itemData.itemType == currentFilterType.Value)
                 {
                     validSlots.Add(slot);
@@ -136,14 +110,31 @@ public class InventoryUI : MonoBehaviour
             }
         }
 
-        // Bước 2: Xóa hết các ô slot cũ đang hiển thị trong Content
+        // Bước 2: Cập nhật dòng chữ Total 9999/9999
+        if (capacityText != null)
+        {
+            int maxCapacity = InventoryManager.Instance.capacity; // Mặc định là 20
+
+            if (currentFilterType == null)
+            {
+                // Nếu ở Tab "Tất cả": Hiển thị Tổng số ô đã dùng / Tổng sức chứa
+                capacityText.text = $"Total {totalUsedSlotsInWholeInventory}/{maxCapacity}";
+            }
+            else
+            {
+                // Nếu ở các Tab phân loại (Seed, Crop...): Hiển thị Số ô của loại đó / Tổng sức chứa
+                capacityText.text = $"Total {validSlots.Count}/{maxCapacity}";
+            }
+        }
+
+        // Bước 3: Xóa hết các ô slot cũ
         foreach (Transform child in contentContainer)
         {
             Destroy(child.gameObject);
         }
         slotUIs.Clear();
 
-        // Bước 3: CHỈ SPAWN (sinh ra) các ô Prefab tương ứng với số lượng item thực tế có sẵn
+        // Bước 4: Spawn ô mới
         foreach (var slot in validSlots)
         {
             GameObject newSlotObj = Instantiate(slotPrefab, contentContainer);
@@ -157,83 +148,50 @@ public class InventoryUI : MonoBehaviour
     }
 
     // ============================================================
-    // HỆ THỐNG THÔNG BẢO (NOTIFICATION)
+    // HỆ THỐNG THÔNG BÁO & OPEN/CLOSE
     // ============================================================
 
     private void ShowNotification(string message)
     {
         if (notificationText == null) return;
-
         notificationText.text = message;
         notificationText.gameObject.SetActive(true);
 
-        if (hideNotificationRoutine != null)
-        {
-            StopCoroutine(hideNotificationRoutine);
-        }
-
+        if (hideNotificationRoutine != null) StopCoroutine(hideNotificationRoutine);
         hideNotificationRoutine = StartCoroutine(HideNotificationAfterSeconds(notificationDuration));
     }
 
     private System.Collections.IEnumerator HideNotificationAfterSeconds(float delay)
     {
         yield return new WaitForSeconds(delay);
-        if (notificationText != null)
-        {
-            notificationText.gameObject.SetActive(false);
-        }
+        if (notificationText != null) notificationText.gameObject.SetActive(false);
     }
-
-    // ============================================================
-    // OPEN / CLOSE
-    // ============================================================
 
     public void OpenInventory()
     {
-        if (inventoryPanel == null)
-            return;
-
+        if (inventoryPanel == null) return;
         inventoryPanel.SetActive(true);
         IsOpen = true;
 
-        // Reset về tab Tất cả mỗi khi mở kho
         currentFilterType = null;
         UpdateInventoryUI();
-
-        Debug.Log("Inventory Opened.");
     }
 
     public void CloseInventory()
     {
-        if (!IsOpen)
-            return;
-
-        if (inventoryPanel != null)
-        {
-            inventoryPanel.SetActive(false);
-        }
-
+        if (!IsOpen || inventoryPanel == null) return;
+        inventoryPanel.SetActive(false);
         IsOpen = false;
-        Debug.Log("Inventory Closed.");
         OnClosed?.Invoke();
     }
 
     private void OnDestroy()
     {
-        if (closeButton != null)
-        {
-            closeButton.onClick.RemoveListener(CloseInventory);
-        }
-
+        if (closeButton != null) closeButton.onClick.RemoveListener(CloseInventory);
         if (InventoryManager.Instance != null)
         {
             InventoryManager.Instance.OnInventoryChanged -= UpdateInventoryUI;
             InventoryManager.Instance.OnInventoryFull -= ShowNotification;
-        }
-
-        if (IsOpen)
-        {
-            IsOpen = false;
         }
     }
 }
