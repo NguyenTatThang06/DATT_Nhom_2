@@ -14,6 +14,7 @@ public class CircleNote : MonoBehaviour
     
     [SerializeField] private AudioClip harvestSound;
     [SerializeField] private AudioSource sfxSource;
+    [SerializeField] private GameObject hitEffectPrefab;
 
     [Header("APPLE TYPE")]
     [SerializeField] private bool isRottenApple = false;
@@ -208,6 +209,7 @@ public class CircleNote : MonoBehaviour
         {
             //Debug.Log("CLICK: " + Time.realtimeSinceStartup);
             sfxSource.PlayOneShot(harvestSound);
+            SpawnHitEffect();
         }
 
         if (isRottenApple)
@@ -249,5 +251,12 @@ public class CircleNote : MonoBehaviour
         objectManager.NoteFinished();
     }
 
-    
+    private void SpawnHitEffect()
+    {
+        Instantiate(
+            hitEffectPrefab,
+            transform.position,
+            Quaternion.identity
+        );
+    }
 }

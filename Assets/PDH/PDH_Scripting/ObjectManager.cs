@@ -292,6 +292,7 @@ public class ObjectManager : MonoBehaviour
         gameFinished = true;
         CalculateBonus();
         appleText.gameObject.SetActive(false);
+        comboText.gameObject.SetActive(false);
 
         totalAppleText.text = $"Collected: <color=green>{totalApple}</color>";
         highestComboText.text = $"Highest Combo: <color=yellow>{highestCombo}</color>";
