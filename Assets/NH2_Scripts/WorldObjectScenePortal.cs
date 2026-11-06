@@ -133,6 +133,14 @@ public class WorldObjectScenePortal : MonoBehaviour
 
     // Mở LoadingScene trước, sau đó LoadingSceneController
     // sẽ tải và kích hoạt Scene đích.
+    isLoading = true;
+
+// Tạm dừng ngày/đêm và dự báo mưa trước khi rời nông trại.
+FarmWeatherController.PauseWeatherClock();
+
+// Giữ nguyên cách chuyển Scene đang hoạt động của bạn.
+SceneLoader.LoadSceneByName(sceneName);
+
     SceneLoader.LoadSceneByName(sceneName);
 }
 }

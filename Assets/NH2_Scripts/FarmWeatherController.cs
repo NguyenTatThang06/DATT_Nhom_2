@@ -10,6 +10,14 @@ using Random = UnityEngine.Random;
 
 public class FarmWeatherController : MonoBehaviour
 {
+[Header("Lighting")]
+
+[Header("Street Lights")]
+[SerializeField] private GameObject[] streetLightEffects;
+
+[SerializeField] private bool streetLightsOnDuringRain = true;
+
+
     private enum RainForecastType
     {
         None,
@@ -131,6 +139,16 @@ public class FarmWeatherController : MonoBehaviour
     private static double dayDurationSeconds = 240d;
     private static double nightDurationSeconds = 240d;
 
+    // Các thuộc tính chỉ đọc để hệ thống âm thanh truy cập.
+public static bool IsWeatherStateReady =>
+    weatherCycleInitialized && dayNightCycleInitialized;
+
+public static bool IsCurrentlyRaining =>
+    sessionIsRaining;
+
+public static bool IsCurrentlyNight =>
+    sessionIsNight;
+
     // Dự báo thời tiết.
     private static bool weatherCycleInitialized;
     private static bool sessionIsRaining;
@@ -142,6 +160,9 @@ public class FarmWeatherController : MonoBehaviour
 
     private static double rainStartsAt;
     private static double rainEndsAt;
+
+    private static bool weatherClockPaused;
+private static double weatherClockPausedAt;
 
     [RuntimeInitializeOnLoadMethod(
         RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -164,6 +185,10 @@ public class FarmWeatherController : MonoBehaviour
         currentForecastType = RainForecastType.None;
         rainStartsAt = 0d;
         rainEndsAt = 0d;
+
+        weatherClockPaused = false;
+weatherClockPausedAt = 0d;
+
     }
 
     /// <summary>
@@ -230,6 +255,47 @@ public class FarmWeatherController : MonoBehaviour
         }
     }
 
+    
+public static void PauseWeatherClock()
+{
+    if (weatherClockPaused)
+        return;
+
+    weatherClockPaused = true;
+    weatherClockPausedAt = Time.timeAsDouble;
+
+    Debug.Log("Weather: Đã tạm dừng đồng hồ ngày/đêm và dự báo mưa.");
+}
+
+public static void ResumeWeatherClock()
+{
+    if (!weatherClockPaused)
+        return;
+
+    double now = Time.timeAsDouble;
+    double pausedDuration = Math.Max(
+        0d,
+        now - weatherClockPausedAt
+    );
+
+    // Giữ nguyên thời gian còn lại của chu kỳ ngày/đêm.
+    if (nextDayNightChangeAt > 0d)
+        nextDayNightChangeAt += pausedDuration;
+
+    // Giữ nguyên thời điểm bắt đầu và kết thúc mưa dự báo.
+    if (rainStartsAt > 0d)
+        rainStartsAt += pausedDuration;
+
+    if (rainEndsAt > 0d)
+        rainEndsAt += pausedDuration;
+
+    weatherClockPaused = false;
+    weatherClockPausedAt = 0d;
+
+    Debug.Log("Weather: Tiếp tục đồng hồ ngày/đêm và dự báo mưa.");
+}
+
+
     private IEnumerator Start()
     {
         activeInstance = this;
@@ -250,6 +316,8 @@ public class FarmWeatherController : MonoBehaviour
 
         nightDurationSeconds =
             Math.Max(1d, nightDurationMinutes * 60d);
+        
+        ResumeWeatherClock();
 
         double now = Time.timeAsDouble;
 
@@ -286,8 +354,8 @@ public class FarmWeatherController : MonoBehaviour
 
     private void Update()
     {
-        if (!isInitialized)
-            return;
+        if (!isInitialized || weatherClockPaused)
+    return;
 
         AdvanceDayNightCycleIfNeeded();
 
@@ -649,7 +717,8 @@ private void AdvanceDayNightCycleIfNeeded()    {
         }
 
         ApplyDarknessOverlay();
-        UpdateStatusPanels();
+UpdateStreetLightEffects();
+UpdateStatusPanels();
     }
 
     private void ApplyDayNightVisuals(bool night)
@@ -667,7 +736,8 @@ private void AdvanceDayNightCycleIfNeeded()    {
         }
 
         ApplyDarknessOverlay();
-        UpdateStatusPanels();
+UpdateStreetLightEffects();
+UpdateStatusPanels();
     }
 
     private void ApplyDarknessOverlay()
@@ -840,4 +910,28 @@ private void AdvanceDayNightCycleIfNeeded()    {
             activeInstance = null;
         }
     }
+
+    private void UpdateStreetLightEffects()
+{
+    // Ban đêm luôn bật đèn.
+    // Ban ngày bật đèn nếu đang mưa và tùy chọn được bật.
+    bool shouldTurnOn =
+        sessionIsNight ||
+        (streetLightsOnDuringRain && sessionIsRaining);
+
+    if (streetLightEffects == null)
+        return;
+
+    foreach (GameObject lightEffect in streetLightEffects)
+    {
+        if (lightEffect == null)
+            continue;
+
+        if (lightEffect.activeSelf != shouldTurnOn)
+        {
+            lightEffect.SetActive(shouldTurnOn);
+        }
+    }
+}
+
 }
