@@ -537,7 +537,7 @@ public class NewMonoBehaviourScript : MonoBehaviour
 
     private void BeginReturnToStart()
     {
-        minigameUI.SetInstruction("Chạm vào mặt nước để bắt đầu");
+        //minigameUI.SetInstruction("Chạm vào mặt nước để bắt đầu");
         activePuddle?.SetBeingFished(false);
         activePuddle = null;
         returnStartCameraPosition = cameraToZoom.transform.position;
