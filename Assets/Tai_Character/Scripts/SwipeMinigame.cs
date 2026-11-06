@@ -39,7 +39,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public TreeCameraZoom cameraZoom;
     public ParticleSystem hitParticles;
     public ParticleSystem endParticles;
-    public Sword axeSword;
+    // public Sword axeSword;
 
     // 12 nhịp
     private float[] swipeTimes =
@@ -153,11 +153,11 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
             ShowFeedback("PERFECT");
 
-            // Slash khi PERFECT
-            if (axeSword != null)
-            {
-                axeSword.PlaySlash();
-            }
+            // // Slash khi PERFECT
+            // if (axeSword != null)
+            // {
+            //     axeSword.PlaySlash();
+            // }
 
             // HitParticles
             if (hitParticles != null)
@@ -336,7 +336,8 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
         // tree.gameObject.SetActive(true);
 
-        // Tạo lại đúng 12 progress
+        // Hiện lại progress khi bắt đầu Mini Game
+        progressParent.gameObject.SetActive(true);
         CreateProgress();
 
         directionImage.gameObject.SetActive(false);
@@ -388,35 +389,28 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         tree.localRotation = originalRotation;
     }
 
+
     private IEnumerator WaitForTrunkFall()
     {
         // Chờ Trunk ngã xong
         yield return new WaitForSeconds(1.2f);
 
-        // Zoom camera ra ngay
+        // Zoom camera ra
         if (cameraZoom != null)
         {
             cameraZoom.ZoomOut();
         }
 
-        // Tắt UI minigame nhưng KHÔNG dừng coroutine
-        if (treeMinigame != null)
+        if (treeMinigame != null && treeMinigame.closeButton != null)
         {
-            treeMinigame.chopButton.SetActive(false);
             treeMinigame.closeButton.SetActive(false);
-            treeMinigame.playerController.enabled = true;
-
-            // Ẩn rìu
-            if (treeMinigame.axe != null)
-            {
-                treeMinigame.axe.SetActive(false);
-            }
         }
 
-        // Tắt UI
+        // Tắt UI Mini Game
         directionImage.gameObject.SetActive(false);
         progressParent.gameObject.SetActive(false);
 
+        // Đánh dấu cây đã chặt
         if (treeInteract != null)
         {
             treeInteract.TreeIsCutDown();
@@ -447,12 +441,10 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             yield return null;
         }
 
-        // Đảm bảo alpha = 0
         Color finalColor = trunkRenderer.color;
         finalColor.a = 0f;
         trunkRenderer.color = finalColor;
 
-        // Tắt Trunk
         trunkRenderer.gameObject.SetActive(false);
     }
 }
