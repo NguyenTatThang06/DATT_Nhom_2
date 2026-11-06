@@ -8,6 +8,9 @@ public class ObjectManager : MonoBehaviour
     [Header("UI")]
     [SerializeField] private TMP_Text judgementText;
     [SerializeField] private TMP_Text comboText;
+    [SerializeField] private TMP_Text appleText;
+    [SerializeField] private TMP_Text highestComboText;
+    [SerializeField] private TMP_Text totalAppleText;
     public GameObject win70Panel;
     public GameObject win80Panel;
     public GameObject winPanel;
@@ -67,6 +70,8 @@ public class ObjectManager : MonoBehaviour
     //private const float winScore = 8f;
     private int currentCombo = 0;
     private int highestCombo = 0;
+    private int normalAppleCount = 0;
+    private int totalApple = 0;
     private bool gameFinished = false;
 
     //private int currentIndex = 0;
@@ -81,6 +86,10 @@ public class ObjectManager : MonoBehaviour
         progressSlider.value = 0f;
 
         scoreText.text = $"SCORE: 0.0/{maxNotes}";
+
+        currentCombo = 0;
+        highestCombo = 0;
+        normalAppleCount = 0;
     }
 
     private void PrepareAppleSequence()
@@ -203,7 +212,7 @@ public class ObjectManager : MonoBehaviour
         {
             if(currentCombo >= 2)
             {
-                comboText.text = $"Combo x{currentCombo}";
+                comboText.text = $"Combo <color=yellow>{currentCombo}</color>";
                 comboText.gameObject.SetActive(true);
             }
             else
@@ -226,6 +235,11 @@ public class ObjectManager : MonoBehaviour
         //Debug.Log($"Combo Reset | Current: {currentCombo} | Highest: {highestCombo}");
     }
 
+    private void CalculateBonus()
+    {
+        int bonusApple = Mathf.FloorToInt(normalAppleCount * ((float)highestCombo/maxNotes));
+        totalApple = normalAppleCount + bonusApple;
+    }
     public void NoteHit()
     {
         if (gameFinished) return;
@@ -233,6 +247,8 @@ public class ObjectManager : MonoBehaviour
         IncreaseCombo();
         UpdateScore(1f);
         StartCoroutine(ShowJudgement("PERFECT"));
+        normalAppleCount++;
+        appleText.text = $"Apple <color=green>{normalAppleCount}</color>";
     }
 
     public void NoteMiss()
@@ -274,6 +290,12 @@ public class ObjectManager : MonoBehaviour
 
         //spawningFinished = true;
         gameFinished = true;
+        CalculateBonus();
+        appleText.gameObject.SetActive(false);
+
+        totalAppleText.text = $"Collected: <color=green>{totalApple}</color>";
+        highestComboText.text = $"Highest Combo: <color=yellow>{highestCombo}</color>";
+
 
         MusicManager music = FindFirstObjectByType<MusicManager>();
 
@@ -289,17 +311,26 @@ public class ObjectManager : MonoBehaviour
         if(score >= score100)
         {
             winPanel.SetActive(true);
-            PlayerDataManager.Instance.AddApple(10);
+            highestComboText.gameObject.SetActive(true);
+            totalAppleText.gameObject.SetActive(true);
+            PlayerDataManager.Instance.AddApple(totalApple);
+            PlayerDataManager.Instance.AddExp(300);
         }
         else if(score >= score80)
         {
             win80Panel.SetActive(true);
-            PlayerDataManager.Instance.AddApple(10);
+            highestComboText.gameObject.SetActive(true);
+            totalAppleText.gameObject.SetActive(true);
+            PlayerDataManager.Instance.AddApple(totalApple);
+            PlayerDataManager.Instance.AddExp(200);
         }
         else if(score >= score70)
         {
             win70Panel.SetActive(true);
-            PlayerDataManager.Instance.AddApple(10);
+            highestComboText.gameObject.SetActive(true);
+            totalAppleText.gameObject.SetActive(true);
+            PlayerDataManager.Instance.AddApple(totalApple);
+            PlayerDataManager.Instance.AddExp(100);
         }
         else
         {
