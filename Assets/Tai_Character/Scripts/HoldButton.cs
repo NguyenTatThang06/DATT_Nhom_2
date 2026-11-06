@@ -22,12 +22,16 @@ public class HoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     public void OnPointerDown(PointerEventData eventData)
     {
+        Debug.Log("🟢 HOLD BUTTON: POINTER DOWN");
+
         transform.localScale = normalScale * pressedScale;
         holdCoroutine = StartCoroutine(HoldRoutine());
     }
 
     public void OnPointerUp(PointerEventData eventData)
     {
+        Debug.Log("🔴 HOLD BUTTON: POINTER UP");
+
         transform.localScale = normalScale;
 
         if (holdCoroutine != null)
@@ -40,6 +44,8 @@ public class HoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     private IEnumerator HoldRoutine()
     {
         yield return new WaitForSeconds(holdTime);
+
+        Debug.Log("🟡 HOLD BUTTON: ONCLICK INVOKE");
 
         button.onClick.Invoke();
         holdCoroutine = null;

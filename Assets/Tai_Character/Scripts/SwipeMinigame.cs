@@ -33,7 +33,13 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public AudioSource audioSource;
     public AudioSource chopSound;
     public Transform tree;
-    
+    public SpriteRenderer trunkRenderer;
+    public Animator trunkAnimator;
+    public GameObject patch;
+    public TreeCameraZoom cameraZoom;
+    public ParticleSystem hitParticles;
+    public ParticleSystem endParticles;
+    public Sword axeSword;
 
     // 12 nhịp
     private float[] swipeTimes =
@@ -88,6 +94,11 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     private void Start()
     {
         directionImage.gameObject.SetActive(false);
+
+        if (trunkAnimator != null)
+        {
+            trunkAnimator.enabled = false;
+        }
     }
 
 
@@ -142,6 +153,19 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
             ShowFeedback("PERFECT");
 
+            // Slash khi PERFECT
+            if (axeSword != null)
+            {
+                axeSword.PlaySlash();
+            }
+
+            // HitParticles
+            if (hitParticles != null)
+            {
+                hitParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                hitParticles.Play();
+            }
+
             // Phát tiếng chặt cây
             chopSound.Play();
 
@@ -156,14 +180,32 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             // Đủ 5 lần PERFECT
             if (currentIndex >= 5)
             {
+                if (endParticles != null)
+                {
+                    endParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    endParticles.Play();
+                }
+
                 isCompleted = true;
                 isFalling = true;
 
-                Debug.Log("ĐỦ 5 PERFECT - CÂY ĐANG ĐỔ!");
+                Debug.Log("ĐỦ 5 PERFECT - TRUNK ĐANG ĐỔ!");
 
-                StartCoroutine(FallTree());
+                if (patch != null)
+                {
+                    patch.SetActive(false);
+                }
+
+                if (trunkAnimator != null)
+                {
+                    trunkAnimator.enabled = true;
+                    trunkAnimator.SetTrigger("Fall");
+
+                    StartCoroutine(WaitForTrunkFall());
+                }
             }
         }
+
         else
         {
             Debug.Log("SAI! PHẢI VUỐT " + correctDirection);
@@ -277,6 +319,21 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         isFalling = false;
         currentIndex = 0;
 
+        // Hiện lại Trunk và reset alpha
+        if (trunkRenderer != null)
+        {
+            trunkRenderer.gameObject.SetActive(true);
+
+            Color color = trunkRenderer.color;
+            color.a = 1f;
+            trunkRenderer.color = color;
+        }
+
+        if (trunkAnimator != null)
+        {
+            trunkAnimator.enabled = false;
+        }
+
         // tree.gameObject.SetActive(true);
 
         // Tạo lại đúng 12 progress
@@ -331,51 +388,71 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         tree.localRotation = originalRotation;
     }
 
-    private IEnumerator FallTree()
+    private IEnumerator WaitForTrunkFall()
     {
-        // Chờ một chút sau lần chặt thứ 5
-        yield return new WaitForSeconds(0.2f);
+        // Chờ Trunk ngã xong
+        yield return new WaitForSeconds(1.2f);
 
-        // Lấy góc hiện tại của cây
-        Quaternion startRotation = tree.localRotation;
-
-        // Đổ cây 90 độ
-        Quaternion endRotation =
-            startRotation * Quaternion.Euler(0, 0, 90f);
-
-        // Thời gian cây đổ
-        float duration = 1.5f;
-        float elapsed = 0f;
-
-        // Từ từ đổ cây
-        while (elapsed < duration)
+        // Zoom camera ra ngay
+        if (cameraZoom != null)
         {
-            elapsed += Time.deltaTime;
-
-            float t = Mathf.Clamp01(elapsed / duration);
-
-            // Làm chuyển động mượt
-            t = Mathf.SmoothStep(0f, 1f, t);
-
-            tree.localRotation =
-                Quaternion.Slerp(startRotation, endRotation, t);
-
-            yield return null;
+            cameraZoom.ZoomOut();
         }
 
-        // Đảm bảo cây nằm hẳn
-        tree.localRotation = endRotation;
+        // Tắt UI minigame nhưng KHÔNG dừng coroutine
+        if (treeMinigame != null)
+        {
+            treeMinigame.chopButton.SetActive(false);
+            treeMinigame.closeButton.SetActive(false);
+            treeMinigame.playerController.enabled = true;
 
-        // Cho cây biến mất
-        tree.gameObject.SetActive(false);
+            // Ẩn rìu
+            if (treeMinigame.axe != null)
+            {
+                treeMinigame.axe.SetActive(false);
+            }
+        }
 
-        // Đóng minigame
-        treeMinigame.CloseMinigame();
+        // Tắt UI
+        directionImage.gameObject.SetActive(false);
+        progressParent.gameObject.SetActive(false);
 
-        // TẮT NÚT CHẶT SAU CÙNG
         if (treeInteract != null)
         {
             treeInteract.TreeIsCutDown();
         }
+
+        // Trunk nằm dưới đất 5 giây
+        yield return new WaitForSeconds(5f);
+
+        // Fade Trunk từ từ
+        float fadeDuration = 2f;
+        float time = 0f;
+
+        Color startColor = trunkRenderer.color;
+
+        while (time < fadeDuration)
+        {
+            time += Time.deltaTime;
+
+            float alpha = Mathf.Lerp(1f, 0f, time / fadeDuration);
+
+            trunkRenderer.color = new Color(
+                startColor.r,
+                startColor.g,
+                startColor.b,
+                alpha
+            );
+
+            yield return null;
+        }
+
+        // Đảm bảo alpha = 0
+        Color finalColor = trunkRenderer.color;
+        finalColor.a = 0f;
+        trunkRenderer.color = finalColor;
+
+        // Tắt Trunk
+        trunkRenderer.gameObject.SetActive(false);
     }
 }
