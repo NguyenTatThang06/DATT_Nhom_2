@@ -16,6 +16,7 @@ public class PlotSaveData
     public string cropName;      // Tên loại cây đang trồng (để tra cứu CropData)
     public string plantTime;     // Thời gian trồng (UTC string để tính offline growth)
     public bool hasBug;          // Trạng thái có sâu bọ hay không
+    public float progress;
 }
 
 [Serializable]

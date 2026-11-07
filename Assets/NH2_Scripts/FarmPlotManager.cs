@@ -7,6 +7,9 @@ using UnityEngine.Tilemaps;
 
 public class FarmPlotManager : MonoBehaviour
 {
+    public static FarmPlotManager Instance; // Khai báo Singleton ở đầu file
+    private List<CropData> cropDatabase = new List<CropData>();
+
     [Header("References")]
     [SerializeField] private Camera mainCamera;
     [SerializeField] private Tilemap groundTilemap;
@@ -25,7 +28,7 @@ public class FarmPlotManager : MonoBehaviour
     [SerializeField] private Canvas progressCanvas;
 
     [Header("Bug Event Visual")]
-    [SerializeField] private GameObject bugAlertPrefab; // BỔ SUNG: Kéo BugAlertPrefab vào đây
+    [SerializeField] private GameObject bugAlertPrefab; 
 
     [Header("Terrain Action Time")]
     [Min(0f)] [SerializeField] private float cultivateDuration = 1f;
@@ -60,12 +63,30 @@ public class FarmPlotManager : MonoBehaviour
 
     private void Awake()
     {
+        Instance = this; // Gán Singleton
         if (mainCamera == null) mainCamera = Camera.main;
         if (previewTile == null) previewTile = soilTile;
+
+        // TỰ ĐỘNG NẠP DANH SÁCH CÂY TỪ RESOURCES
+        CropData[] loadedCrops = Resources.LoadAll<CropData>("CropData");
+        cropDatabase = new List<CropData>(loadedCrops);
 
         SetupPreviewTilemap();
         RebuildPlotData();
         ClearPreview();
+    }
+
+    private void Start()
+    {
+        // TỰ ĐỘNG VẼ LẠI NÔNG TRẠI TỪ MÂY
+        LoadPlotsFromCloud();
+
+        // // SAU KHI LOAD XONG, KIỂM TRA XEM CÓ PHẢI VỪA THẮNG GAME VỀ KHÔNG
+        // if (MinigameBridge.IsMinigameSuccess)
+        // {
+        //     ClearAllBugs(); // Diệt sạch bọ toàn map
+        //     MinigameBridge.IsMinigameSuccess = false; // Reset lại cờ báo hiệu
+        // }
     }
 
     private void Update()
@@ -232,7 +253,6 @@ public class FarmPlotManager : MonoBehaviour
         if (TryGetPlot(cell, out FarmPlot plot)) plot.TryHarvest();
     }
 
-    // ĐÃ SỬA: Đập bỏ hoàn toàn logic chuyển Scene bị trùng với BugIconClick.cs
     private void TryUseHand(Vector3Int cell)
     {
         if (TryGetPlot(cell, out FarmPlot plot))
@@ -283,7 +303,6 @@ public class FarmPlotManager : MonoBehaviour
 
         FarmPlot plot = plotObject.AddComponent<FarmPlot>();
 
-        // BỔ SUNG: Truyền bugAlertPrefab vào Initialize
         plot.Initialize(
             origin,
             mainCamera,
@@ -367,7 +386,8 @@ public class FarmPlotManager : MonoBehaviour
                 z = origin.z,
                 state = plot.State.ToString(),
                 cropName = plot.CurrentCropData != null ? plot.CurrentCropData.cropName : "",
-                hasBug = plot.HasBugEvent
+                hasBug = plot.HasBugEvent,
+                progress = plot.CurrentProgress // LƯU % THỜI GIAN ĐÃ LỚN
             };
 
             FarmDataManager.Instance.Data.plots.Add(saveData);
@@ -380,7 +400,6 @@ public class FarmPlotManager : MonoBehaviour
     public void LoadPlotsFromCloud()
     {
         if (FarmDataManager.Instance == null) return;
-
         var cloudPlots = FarmDataManager.Instance.Data.plots;
         if (cloudPlots == null || cloudPlots.Count == 0) return;
 
@@ -388,7 +407,7 @@ public class FarmPlotManager : MonoBehaviour
         {
             Vector3Int origin = new Vector3Int(saveData.x, saveData.y, saveData.z);
 
-            // 1. Vẽ lại Tile đất trên Tilemap nếu chưa có
+            // 1. Phục hồi khung đất
             if (!farmSoilTilemap.HasTile(origin))
             {
                 farmSoilTilemap.SetTile(origin, soilTile);
@@ -400,8 +419,60 @@ public class FarmPlotManager : MonoBehaviour
                 }
                 CreatePlotObject(origin);
             }
-        }
 
-        Debug.Log("[FarmPlotManager] Đã tái tạo thành công Ô đất từ PlayFab!");
+            // 2. Phục hồi hình hài cái cây
+            if (plots.TryGetValue(origin, out FarmPlot plot))
+            {
+                CropData matchedCrop = cropDatabase.Find(c => c != null && c.cropName == saveData.cropName);
+                
+                if (System.Enum.TryParse(saveData.state, out FarmPlotState parsedState))
+                {
+                    // TẢI % THỜI GIAN ĐÃ LỚN VÀO LẠI
+                    plot.ForceRestore(parsedState, matchedCrop, saveData.hasBug, saveData.progress);
+                }
+            }
+        }
+        Debug.Log("[FarmPlotManager] Đã TÁI TẠO NÔNG TRẠI TỪ MÂY THÀNH CÔNG!");
+    }
+
+    // DIỆT SẠCH BỌ TRÊN TOÀN MAP
+    public void ClearAllBugs()
+    {
+        bool hasChanged = false;
+        
+        foreach (var pair in plots)
+        {
+            if (pair.Value.HasBugEvent)
+            {
+                pair.Value.ClearBugEvent();
+                hasChanged = true;
+            }
+        }
+        
+        if (hasChanged)
+        {
+            SavePlotsToCloud();
+            Debug.Log("[FarmPlotManager] Đã diệt sạch bọ toàn nông trại sau khi Win Minigame!");
+        }
+    }
+
+    // Tự động được gọi khi Scene hiện tại bị hủy (chuyển Scene)
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            SavePlotsToCloud();
+            Debug.Log("[Auto-Save] Đã lưu mây trước khi rời Scene Nông Trại!");
+        }
+    }
+
+    // Dự phòng: Tự động lưu khi người chơi ẩn app ra ngoài (trên điện thoại)
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus && Instance == this)
+        {
+            SavePlotsToCloud();
+            Debug.Log("[Auto-Save] Đã lưu mây vì người chơi ẩn Game!");
+        }
     }
 }
