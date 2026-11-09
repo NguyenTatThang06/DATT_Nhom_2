@@ -5,8 +5,9 @@ public class AnimalManager : MonoBehaviour
 {
     public static AnimalManager Instance;
     
-    // Nơi chứa tất cả script Animal của các con vật trên Scene
-    public List<Animal> allAnimals = new List<Animal>(); 
+    [Header("Danh sách Chuồng")]
+    // QUẢN LÝ THEO CHUỒNG THAY VÌ TỪNG CON
+    public List<AnimalPenManager> allPens = new List<AnimalPenManager>(); 
 
     private void Awake()
     {
@@ -15,68 +16,68 @@ public class AnimalManager : MonoBehaviour
 
     private void Start()
     {
-        // Tự động tìm tất cả động vật trong Scene nếu chưa kéo vào list
-        if (allAnimals.Count == 0)
+        // Tự động tìm tất cả các Chuồng trong Scene
+        if (allPens.Count == 0)
         {
-            allAnimals = new List<Animal>(FindObjectsByType<Animal>(FindObjectsSortMode.None));
+            allPens = new List<AnimalPenManager>(FindObjectsByType<AnimalPenManager>(FindObjectsSortMode.None));
         }
 
-        // Tải dữ liệu từ PlayFab
-        LoadAnimalsFromCloud();
+        LoadPensFromCloud();
     }
 
     // =====================================
-    // LƯU LÊN PLAYFAB
+    // LƯU TOÀN BỘ CHUỒNG LÊN PLAYFAB
     // =====================================
-    public void SaveAnimalsToCloud()
+    public void SavePensToCloud()
     {
         if (FarmDataManager.Instance == null) return;
+        FarmDataManager.Instance.Data.animals.Clear(); 
 
-        FarmDataManager.Instance.Data.animals.Clear(); // Xóa list cũ để ghi list mới
-
-        foreach (var animal in allAnimals)
+        foreach (var pen in allPens)
         {
             AnimalSaveData saveData = new AnimalSaveData
             {
-                animalID = animal.animalID,
-                animalState = animal.currentState.ToString(),
-                currentTimer = animal.currentTimer,
-                hasRolledStress = animal.hasRolledStress
+                animalID = pen.penID, // Lấy ID của Chuồng để lưu
+                animalState = pen.currentState.ToString(),
+                currentTimer = pen.currentTimer,
+                hasRolledStress = pen.hasRolledStress
             };
             
             FarmDataManager.Instance.Data.animals.Add(saveData);
         }
 
-        // Gọi hàm lưu của FarmDataManager (PlayFab)
         FarmDataManager.Instance.SaveFarmData();
-        Debug.Log("[AnimalManager] Đã lưu toàn bộ động vật lên PlayFab!");
+        Debug.Log("[AnimalManager] Đã lưu trạng thái các Chuồng lên PlayFab!");
     }
 
     // =====================================
     // TẢI TỪ PLAYFAB VỀ
     // =====================================
-    public void LoadAnimalsFromCloud()
+    public void LoadPensFromCloud()
     {
         if (FarmDataManager.Instance == null || FarmDataManager.Instance.Data.animals == null) return;
 
         foreach (var saveData in FarmDataManager.Instance.Data.animals)
         {
-            // Tìm con vật khớp ID
-            Animal targetAnimal = allAnimals.Find(a => a.animalID == saveData.animalID);
+            // Tìm Chuồng khớp ID
+            AnimalPenManager targetPen = allPens.Find(p => p.penID == saveData.animalID);
             
-            if (targetAnimal != null)
+            if (targetPen != null)
             {
-                // Ép kiểu chuỗi state về dạng Enum AnimalState
                 if (System.Enum.TryParse(saveData.animalState, out AnimalState parsedState))
                 {
-                    targetAnimal.currentState = parsedState;
+                    targetPen.currentState = parsedState;
                 }
                 
-                targetAnimal.currentTimer = saveData.currentTimer;
-                targetAnimal.hasRolledStress = saveData.hasRolledStress;
+                targetPen.currentTimer = saveData.currentTimer;
+                targetPen.hasRolledStress = saveData.hasRolledStress;
                 
-                // Nếu load lên thấy đang bị stress thì bật icon lên
-                targetAnimal.RestoreStressVisuals(); 
+                // Kích hoạt lại stress nếu lúc thoát game đang bị stress
+                if (targetPen.currentState == AnimalState.Stressed)
+                {
+                    targetPen.isStressed = true;
+                    if (targetPen.centralStressIcon != null) targetPen.centralStressIcon.SetActive(true);
+                }
             }
         }
     }

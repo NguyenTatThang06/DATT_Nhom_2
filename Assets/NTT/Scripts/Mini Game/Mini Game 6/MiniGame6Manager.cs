@@ -13,13 +13,13 @@ public class MiniGame6Manager : MonoBehaviour
 
     [Header("UI - Top Panel")]
     public Transform noteContainer; // Kéo GameObject chứa Layout Group (chứa nốt nhạc) vào
-    public GameObject notePrefab;   // Prefab 1 nốt nhạc (UI Image trắng)
+    public GameObject notePrefab;   // Prefab 1 nốt nhạc (UI Image chứa Text/TMP bên trong)
     public Slider timeSlider;       // Thanh đếm thời gian
     public GameObject[] lifeIcons;  // Kéo 3 cái icon trái tim vào đây
 
     [Header("UI - Summary Panel")]
     public GameObject summaryPanel; // Bảng tổng kết (ẩn lúc mới chơi)
-    public TextMeshProUGUI resultText;         // Hiển thị chữ Thắng/Thua (Dùng TextMeshProUGUI nếu có dùng TMP)
+    public TextMeshProUGUI resultText;         // Hiển thị chữ Thắng/Thua
 
     [Header("Âm thanh")]
     public AudioSource audioSource; // Gắn 1 AudioSource để phát nhạc lúc Win
@@ -57,7 +57,23 @@ public class MiniGame6Manager : MonoBehaviour
         {
             GameObject noteObj = Instantiate(notePrefab, noteContainer);
             spawnedNotes.Add(noteObj.GetComponent<Image>());
-            // Ghi chú: Nếu có Text trên nốt nhạc, bro có thể gọi text = currentSheet.noteSequence[i].ToString() để hiện số
+
+            // HIỂN THỊ SỐ NỐT NHẠC LÊN PREFAB
+            int noteValue = currentSheet.noteSequence[i];
+            
+            TextMeshProUGUI tmpText = noteObj.GetComponentInChildren<TextMeshProUGUI>();
+            if (tmpText != null)
+            {
+                tmpText.text = noteValue.ToString();
+            }
+            else
+            {
+                Text legacyText = noteObj.GetComponentInChildren<Text>();
+                if (legacyText != null)
+                {
+                    legacyText.text = noteValue.ToString();
+                }
+            }
         }
         
         ResetTurn();
@@ -124,7 +140,7 @@ public class MiniGame6Manager : MonoBehaviour
     private void ResetTurn()
     {
         currentNoteIndex = 0;
-        timeRemaining = currentSheet.timeLimit; // Hồi lại thời gian (tùy luật của bro)
+        timeRemaining = currentSheet.timeLimit; // Hồi lại thời gian
         
         // Trả màu các nốt về trắng
         foreach (var note in spawnedNotes) note.color = Color.white;
