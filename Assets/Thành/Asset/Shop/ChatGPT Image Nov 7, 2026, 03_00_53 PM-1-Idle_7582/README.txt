@@ -1,0 +1,1 @@
+Original-size PNG frames and timing.json are included. Sprite sheet and GIF were skipped to stay within the image memory budget.
