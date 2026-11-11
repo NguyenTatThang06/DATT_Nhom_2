@@ -4275,6 +4275,7 @@ GameObject:
   - component: {fileID: 2137777261}
   - component: {fileID: 2137777260}
   - component: {fileID: 2137777259}
+  - component: {fileID: 2137777262}
   m_Layer: 0
   m_Name: Mini Game Manager
   m_TagString: Untagged
@@ -4294,7 +4295,7 @@ AudioSource:
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
-  m_PlayOnAwake: 1
+  m_PlayOnAwake: 0
   m_Volume: 1
   m_Pitch: 1
   Loop: 0
@@ -4393,13 +4394,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MiniGame6Manager
   availableSheets:
   - {fileID: 11400000, guid: b0f59c6014e0ec846a1a9a3757d2eef8, type: 2}
+  - {fileID: 11400000, guid: b49b3920bafc18946b4978c564cef78f, type: 2}
   noteContainer: {fileID: 1347815427}
   notePrefab: {fileID: 398340077459545722, guid: f467c9b66e0608644aa895be8c712856, type: 3}
   timeSlider: {fileID: 1041656113}
   lifeIcons: []
   summaryPanel: {fileID: 552201501}
   resultText: {fileID: 1856150482}
-  audioSource: {fileID: 2137777259}
+  musicSource: {fileID: 2137777259}
+  sfxSource: {fileID: 2137777262}
+  row1Clip: {fileID: 8300000, guid: 826871050437c99f2e87ab0a5520ddc3, type: 3}
+  row2Clip: {fileID: 8300000, guid: 54a04ace1c5dd9f00d365cff875cda53, type: 3}
+  wrongNoteSound: {fileID: 8300000, guid: 191b816653b06ce488be6c12de1faa4b, type: 3}
   farmSceneName: NH2
 --- !u!4 &2137777261
 Transform:
@@ -4416,6 +4422,103 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!82 &2137777262
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2137777258}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

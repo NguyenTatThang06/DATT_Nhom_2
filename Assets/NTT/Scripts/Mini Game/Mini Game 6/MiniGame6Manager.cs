@@ -7,25 +7,41 @@ using TMPro;
 
 public class MiniGame6Manager : MonoBehaviour
 {
-    [Header("Dữ liệu Bản Phổ (Kéo các MusicSheetData vào đây)")]
+    [Header("Dữ liệu Bản Phổ")]
     public List<MusicSheetData> availableSheets;
     private MusicSheetData currentSheet;
 
     [Header("UI - Top Panel")]
-    public Transform noteContainer; // Kéo GameObject chứa Layout Group (chứa nốt nhạc) vào
-    public GameObject notePrefab;   // Prefab 1 nốt nhạc (UI Image chứa Text/TMP bên trong)
-    public Slider timeSlider;       // Thanh đếm thời gian
-    public GameObject[] lifeIcons;  // Kéo 3 cái icon trái tim vào đây
+    public Transform noteContainer;
+    public GameObject notePrefab;
+    public Slider timeSlider;
+    public GameObject[] lifeIcons;
 
     [Header("UI - Summary Panel")]
-    public GameObject summaryPanel; // Bảng tổng kết (ẩn lúc mới chơi)
-    public TextMeshProUGUI resultText;         // Hiển thị chữ Thắng/Thua
+    public GameObject summaryPanel;
+    public TextMeshProUGUI resultText;
 
-    [Header("Âm thanh")]
-    public AudioSource audioSource; // Gắn 1 AudioSource để phát nhạc lúc Win
+    // ================= THÊM MỚI PHẦN ÂM THANH =================
+    [Header("Âm thanh & Hiệu ứng (SFX)")]
+    [Tooltip("Kéo 2 AudioSource vào đây (1 cái phát nhạc Win, 1 cái phát tiếng bấm nốt)")]
+    public AudioSource musicSource; 
+    public AudioSource sfxSource;   
+
+    [Header("Âm Thanh Gốc 2 Hàng (Tự Động Pitch 5 Nốt)")]
+    [Tooltip("File âm thanh dùng cho Hàng 1 (Nút 0-4)")]
+    public AudioClip row1Clip; 
+    [Tooltip("File âm thanh dùng cho Hàng 2 (Nút 5-9)")]
+    public AudioClip row2Clip; 
+
+    [Tooltip("Âm thanh khi bấm sai nốt (Tè tò)")]
+    public AudioClip wrongNoteSound;
+    
+    // Tần số Pitch chuẩn nhạc lý cho 5 nốt: Đồ (0), Rê (+2), Mi (+4), Pha (+5), Sol (+7 semitones)
+    private readonly float[] notePitches = new float[] { 1.0f, 1.1225f, 1.2599f, 1.3348f, 1.4983f };
+    // ==========================================================
 
     [Header("Tên Scene Nông Trại")]
-    public string farmSceneName = "Farm_Scene"; // Đổi đúng tên Scene Nông Trại của bro
+    public string farmSceneName = "Farm_Scene";
 
     private List<Image> spawnedNotes = new List<Image>();
     private int currentNoteIndex = 0;
@@ -41,15 +57,12 @@ public class MiniGame6Manager : MonoBehaviour
 
     private void LoadRandomSheet()
     {
-        // Chọn ngẫu nhiên 1 bài nhạc
         if (availableSheets.Count == 0) return;
         currentSheet = availableSheets[Random.Range(0, availableSheets.Count)];
         
-        // Setup Thời gian
         timeRemaining = currentSheet.timeLimit;
         if (timeSlider) timeSlider.maxValue = currentSheet.timeLimit;
 
-        // Sinh các nốt nhạc lên UI
         foreach (Transform child in noteContainer) Destroy(child.gameObject);
         spawnedNotes.Clear();
 
@@ -58,22 +71,10 @@ public class MiniGame6Manager : MonoBehaviour
             GameObject noteObj = Instantiate(notePrefab, noteContainer);
             spawnedNotes.Add(noteObj.GetComponent<Image>());
 
-            // HIỂN THỊ SỐ NỐT NHẠC LÊN PREFAB
             int noteValue = currentSheet.noteSequence[i];
             
             TextMeshProUGUI tmpText = noteObj.GetComponentInChildren<TextMeshProUGUI>();
-            if (tmpText != null)
-            {
-                tmpText.text = noteValue.ToString();
-            }
-            else
-            {
-                Text legacyText = noteObj.GetComponentInChildren<Text>();
-                if (legacyText != null)
-                {
-                    legacyText.text = noteValue.ToString();
-                }
-            }
+            if (tmpText != null) tmpText.text = noteValue.ToString();
         }
         
         ResetTurn();
@@ -84,7 +85,6 @@ public class MiniGame6Manager : MonoBehaviour
     {
         if (!isGameActive) return;
 
-        // Trừ thời gian
         timeRemaining -= Time.deltaTime;
         if (timeSlider) timeSlider.value = timeRemaining;
 
@@ -94,21 +94,34 @@ public class MiniGame6Manager : MonoBehaviour
         }
     }
 
-    // ==========================================
-    // HÀM NÀY GẮN VÀO 10 NÚT BẤM (0 TỚI 9)
-    // ==========================================
+    // Hàm tự động tính toán và ép Pitch
+    private void PlayPitchedSound(int buttonID)
+    {
+        if (sfxSource == null) return;
+
+        // Phím 0-4 dùng clip Hàng 1, phím 5-9 dùng clip Hàng 2
+        AudioClip baseClip = (buttonID < 5) ? row1Clip : row2Clip;
+        int noteIndex = buttonID % 5; // Quy đổi vị trí phím về nốt từ 0 đến 4
+
+        if (baseClip != null)
+        {
+            sfxSource.pitch = notePitches[noteIndex]; // Ép cao độ theo nốt nhạc
+            sfxSource.PlayOneShot(baseClip);
+        }
+    }
+
     public void OnInputButtonPressed(int buttonID)
     {
         if (!isGameActive) return;
 
-        // So sánh nút vừa bấm với nốt mẫu
+        // PHÁT ÂM THANH NỐT NHẠC
+        PlayPitchedSound(buttonID);
+
         if (buttonID == currentSheet.noteSequence[currentNoteIndex])
         {
-            // BẤM ĐÚNG
-            spawnedNotes[currentNoteIndex].color = Color.green; // Nốt chuyển xanh lá
-            currentNoteIndex++; // Chuyển sang chờ nốt tiếp theo
+            spawnedNotes[currentNoteIndex].color = Color.green;
+            currentNoteIndex++;
 
-            // Nếu gõ xong nốt cuối cùng -> THẮNG
             if (currentNoteIndex >= currentSheet.noteSequence.Length)
             {
                 StartCoroutine(WinSequenceCoroutine());
@@ -116,33 +129,29 @@ public class MiniGame6Manager : MonoBehaviour
         }
         else
         {
-            // BẤM SAI
+            // PHÁT ÂM THANH BẤM SAI
+            if (sfxSource != null && wrongNoteSound != null)
+            {
+                sfxSource.pitch = 1.0f; // Trả pitch về mặc định trước khi phát tiếng sai
+                sfxSource.PlayOneShot(wrongNoteSound);
+            }
             TakeDamage("Bấm sai nốt!");
         }
     }
 
     private void TakeDamage(string reason)
     {
-        Debug.Log($"[Minigame6] Trừ 1 mạng do: {reason}");
         currentLives--;
         UpdateLivesUI();
 
-        if (currentLives <= 0)
-        {
-            LoseGame();
-        }
-        else
-        {
-            ResetTurn(); // Bắt gõ lại từ đầu
-        }
+        if (currentLives <= 0) LoseGame();
+        else ResetTurn();
     }
 
     private void ResetTurn()
     {
         currentNoteIndex = 0;
-        timeRemaining = currentSheet.timeLimit; // Hồi lại thời gian
-        
-        // Trả màu các nốt về trắng
+        timeRemaining = currentSheet.timeLimit;
         foreach (var note in spawnedNotes) note.color = Color.white;
     }
 
@@ -154,24 +163,19 @@ public class MiniGame6Manager : MonoBehaviour
         }
     }
 
-    // ==========================================
-    // ENDGAME FLOW (THẮNG / THUA)
-    // ==========================================
     private IEnumerator WinSequenceCoroutine()
     {
-        isGameActive = false; // KHÓA PHÍM, dừng Timer
-        Minigame6Bridge.lastGame6Result = true; // Lưu kết quả thắng
+        isGameActive = false; 
+        Minigame6Bridge.lastGame6Result = true; 
         
-        // Phát đoạn nhạc 10-15s đã cài trong ScriptableObject
-        if (currentSheet.victoryMusic != null && audioSource != null)
+        if (currentSheet.victoryMusic != null && musicSource != null)
         {
-            audioSource.PlayOneShot(currentSheet.victoryMusic);
-            Debug.Log("[Minigame6] Đang phát nhạc chiến thắng...");
+            musicSource.PlayOneShot(currentSheet.victoryMusic);
             yield return new WaitForSeconds(currentSheet.victoryMusic.length);
         }
         else
         {
-            yield return new WaitForSeconds(2f); // Dự phòng nếu quên gắn nhạc
+            yield return new WaitForSeconds(2f);
         }
 
         ShowSummary("VƯỢT QUA STRESS!\nVật nuôi được tăng tốc sản xuất.");
@@ -179,8 +183,8 @@ public class MiniGame6Manager : MonoBehaviour
 
     private void LoseGame()
     {
-        isGameActive = false; // KHÓA PHÍM
-        Minigame6Bridge.lastGame6Result = false; // Lưu kết quả thua
+        isGameActive = false; 
+        Minigame6Bridge.lastGame6Result = false; 
         ShowSummary("THẤT BẠI!\nVật nuôi đang rơi vào trầm cảm...");
     }
 
@@ -190,7 +194,6 @@ public class MiniGame6Manager : MonoBehaviour
         if (resultText) resultText.text = message;
     }
 
-    // Gắn vào nút "Quay Về" ở bảng Tổng Kết
     public void Btn_ReturnToFarm()
     {
         Minigame6Bridge.isReturningFromGame6 = true;
