@@ -372,6 +372,8 @@ public class ObjectManager : MonoBehaviour
 
     public void CollectRewards()
     {
+        Debug.Log("CALLED ADD REWARDS");
+        
         if(score <= 0)
         {
             return;
