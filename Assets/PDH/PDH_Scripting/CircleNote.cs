@@ -15,6 +15,7 @@ public class CircleNote : MonoBehaviour
     [SerializeField] private AudioClip harvestSound;
     [SerializeField] private AudioSource sfxSource;
     [SerializeField] private GameObject hitEffectPrefab;
+    [SerializeField] private RectTransform effectParent;    
 
     [Header("APPLE TYPE")]
     [SerializeField] private bool isRottenApple = false;
@@ -51,7 +52,7 @@ public class CircleNote : MonoBehaviour
     private Color normalColor;
     private Color glowColor;
 
-    public void Initialize(RectTransform target, ObjectManager manager, bool rotten, bool unripe = false, bool activateChain = false)
+    public void Initialize(RectTransform target, ObjectManager manager, bool rotten, bool unripe = false, bool activateChain = false, RectTransform effects = null)
     {
         targetCircle = target;
         objectManager = manager;
@@ -59,6 +60,8 @@ public class CircleNote : MonoBehaviour
         isRottenApple = rotten;
         isUnripeApple = unripe;
         canActivateChain = activateChain;
+        effectParent = effects;
+
     }
 
     private void Start()
@@ -205,11 +208,19 @@ public class CircleNote : MonoBehaviour
 
         resultShown = true;
 
-        if (!isRottenApple && harvestSound != null && sfxSource != null)
+        // if (!isRottenApple && harvestSound != null && sfxSource != null)
+        // {
+        //     //Debug.Log("CLICK: " + Time.realtimeSinceStartup);
+        //     sfxSource.PlayOneShot(harvestSound);
+        //     SpawnHitEffect();
+        // }
+
+        if (!isRottenApple)
         {
-            //Debug.Log("CLICK: " + Time.realtimeSinceStartup);
-            sfxSource.PlayOneShot(harvestSound);
-            SpawnHitEffect();
+            if (harvestSound != null && sfxSource != null)
+                sfxSource.PlayOneShot(harvestSound);
+
+            //SpawnHitEffect();
         }
 
         if (isRottenApple)
@@ -236,6 +247,7 @@ public class CircleNote : MonoBehaviour
         }
         else if (canHit)
         {
+            SpawnHitEffect();
             objectManager.NoteHit();
         }
         else if (canGood)
@@ -253,10 +265,18 @@ public class CircleNote : MonoBehaviour
 
     private void SpawnHitEffect()
     {
-        Instantiate(
+        if (hitEffectPrefab == null || effectParent == null)
+            return;
+
+        GameObject effect = Instantiate(
             hitEffectPrefab,
-            transform.position,
-            Quaternion.identity
+            effectParent
         );
+
+        RectTransform effectRect = effect.GetComponent<RectTransform>();
+
+        effectRect.position = rectTransform.position;
+        effectRect.rotation = Quaternion.identity;
+        //effectRect.localScale = Vector3.one;
     }
 }

@@ -11,10 +11,15 @@ public class ObjectManager : MonoBehaviour
     [SerializeField] private TMP_Text appleText;
     [SerializeField] private TMP_Text highestComboText;
     [SerializeField] private TMP_Text totalAppleText;
+    [SerializeField] private TMP_Text expAddedText;
+    [SerializeField] private float rewardCountDuration = 1.5f;
     public GameObject win70Panel;
     public GameObject win80Panel;
     public GameObject winPanel;
     public GameObject losePanel;
+    public GameObject win1stStar;
+    public GameObject win2ndStar;
+    public GameObject win3rdStar;
 
     [Header("OVERALL")]
     [SerializeField] private CircleNote movingCirclePrefab;
@@ -23,6 +28,7 @@ public class ObjectManager : MonoBehaviour
     
     [SerializeField] private RectTransform[] targetCircles;
     [SerializeField] private Transform[] spawnPoints;
+    [SerializeField] private RectTransform effectParent;
     [SerializeField] private float bpm = 60f;
 
     [SerializeField, Range(0f, 1f)]
@@ -46,6 +52,9 @@ public class ObjectManager : MonoBehaviour
     [SerializeField, Min(1)] private int unripeChainCount = 5;
 
     private int remainingUnripeApples = 0;
+    private float score70 = 0f;
+    private float score80 = 0f;
+    private float score100 = 0f;
 
     
     
@@ -294,8 +303,9 @@ public class ObjectManager : MonoBehaviour
         appleText.gameObject.SetActive(false);
         comboText.gameObject.SetActive(false);
 
-        totalAppleText.text = $"Collected: <color=green>{totalApple}</color>";
+        //totalAppleText.text = $"Total: <color=red>+{totalApple} Apples</color>";
         highestComboText.text = $"Highest Combo: <color=yellow>{highestCombo}</color>";
+
 
 
         MusicManager music = FindFirstObjectByType<MusicManager>();
@@ -305,37 +315,86 @@ public class ObjectManager : MonoBehaviour
             music.StopMusic();
         }
 
-        float score70 = maxScore * 0.7f;
-        float score80 = maxScore * 0.8f;
-        float score100 = maxScore;
+        score70 = maxScore * 0.7f;
+        score80 = maxScore * 0.8f;
+        score100 = maxScore;
+
+        int earnedExp = 0;
 
         if(score >= score100)
         {
+            earnedExp = 300;
+            //expAddedText.text = $"<color=green>+300 EXP</color>";
             winPanel.SetActive(true);
-            highestComboText.gameObject.SetActive(true);
-            totalAppleText.gameObject.SetActive(true);
+            win1stStar.SetActive(false);
+            win2ndStar.SetActive(false);
+            win3rdStar.SetActive(true);
+            // highestComboText.gameObject.SetActive(true);
+            // totalAppleText.gameObject.SetActive(true);
+            // PlayerDataManager.Instance.AddApple(totalApple);
+            // PlayerDataManager.Instance.AddExp(300);
+        }
+        else if(score >= score80)
+        {
+            earnedExp = 200;
+            //expAddedText.text = $"<color=green>+300 EXP</color>";
+            winPanel.SetActive(true);
+            win1stStar.SetActive(false);
+            win2ndStar.SetActive(true);
+            win3rdStar.SetActive(false);
+            // highestComboText.gameObject.SetActive(true);
+            // totalAppleText.gameObject.SetActive(true);
+            // PlayerDataManager.Instance.AddApple(totalApple);
+            // PlayerDataManager.Instance.AddExp(200);
+        }
+        else if(score >= score70)
+        {
+            earnedExp = 100;
+            //expAddedText.text = $"<color=green>+300 EXP</color>";
+            winPanel.SetActive(true);
+            win1stStar.SetActive(true);
+            win2ndStar.SetActive(false);
+            win3rdStar.SetActive(false);
+            // highestComboText.gameObject.SetActive(true);
+            // totalAppleText.gameObject.SetActive(true);
+            // PlayerDataManager.Instance.AddApple(totalApple);
+            // PlayerDataManager.Instance.AddExp(100);
+        }
+        else
+        {
+            losePanel.SetActive(true);
+        }
+        if (earnedExp > 0)
+        {
+            StartCoroutine(AnimateRewards(earnedExp, totalApple));
+        }
+    }
+
+    public void CollectRewards()
+    {
+        if(score <= 0)
+        {
+            return;
+        }
+        
+        if(score >= score100)
+        {
             PlayerDataManager.Instance.AddApple(totalApple);
             PlayerDataManager.Instance.AddExp(300);
         }
         else if(score >= score80)
         {
-            win80Panel.SetActive(true);
-            highestComboText.gameObject.SetActive(true);
-            totalAppleText.gameObject.SetActive(true);
             PlayerDataManager.Instance.AddApple(totalApple);
             PlayerDataManager.Instance.AddExp(200);
         }
         else if(score >= score70)
         {
-            win70Panel.SetActive(true);
-            highestComboText.gameObject.SetActive(true);
-            totalAppleText.gameObject.SetActive(true);
             PlayerDataManager.Instance.AddApple(totalApple);
             PlayerDataManager.Instance.AddExp(100);
         }
         else
         {
-            losePanel.SetActive(true);
+            return;
         }
     }
 
@@ -380,7 +439,7 @@ public class ObjectManager : MonoBehaviour
         CircleNote note = Instantiate(prefabToSpawn, target.parent);
 
         note.gameObject.SetActive(false);
-        note.Initialize(target, this, false, isChainApple, false);
+        note.Initialize(target, this, false, isChainApple, false, effectParent);
 
         RectTransform noteRect = note.GetComponent<RectTransform>();
         noteRect.position = spawnPoints[laneIndex].position;
@@ -466,7 +525,7 @@ public class ObjectManager : MonoBehaviour
         );
 
         note.gameObject.SetActive(false);
-        note.Initialize(target, this, true);
+        note.Initialize(target, this, true, effects:effectParent);
 
         RectTransform noteRect = note.GetComponent<RectTransform>();
         noteRect.position = spawnPoints[laneIndex].position;
@@ -498,7 +557,7 @@ public class ObjectManager : MonoBehaviour
         );
 
         note.gameObject.SetActive(false);
-        note.Initialize(target, this, false, true, true);
+        note.Initialize(target, this, false, true, true, effectParent);
 
         RectTransform noteRect = note.GetComponent<RectTransform>();
         noteRect.position = spawnPoints[laneIndex].position;
@@ -912,6 +971,47 @@ public class ObjectManager : MonoBehaviour
 
         unripeSpawningFinished = true;
         CheckGameFinished();
+    }
+
+    private IEnumerator AnimateRewards(int targetExp, int targetApple)
+    {
+        float elapsed = 0f;
+
+        expAddedText.text = "<color=green>+0 EXP</color>";
+        totalAppleText.text = "Total: <color=red>+0 Apples</color>";
+
+        while (elapsed < rewardCountDuration)
+        {
+            elapsed += Time.deltaTime;
+
+            float progress = Mathf.Clamp01(
+                elapsed / rewardCountDuration
+            );
+
+            // Ease Out: chạy nhanh lúc đầu, chậm dần về cuối
+            float easedProgress = 1f - Mathf.Pow(1f - progress, 3f);
+
+            int currentExp = Mathf.RoundToInt(
+                Mathf.Lerp(0, targetExp, easedProgress)
+            );
+
+            int currentApple = Mathf.RoundToInt(
+                Mathf.Lerp(0, targetApple, easedProgress)
+            );
+
+            expAddedText.text = $"<color=green>+{currentExp} EXP</color>";
+
+            totalAppleText.text =
+                $"Total: <color=red>+{currentApple} Apples</color>";
+
+            yield return null;
+        }
+
+        // Đảm bảo kết quả cuối cùng chính xác
+        expAddedText.text = $"<color=green>+{targetExp} EXP</color>";
+
+        totalAppleText.text =
+            $"Total: <color=red>+{targetApple} Apples</color>";
     }
 
     // private IEnumerator RetrySpawnNormalNote(int index)
