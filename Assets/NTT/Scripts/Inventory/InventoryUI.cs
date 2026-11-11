@@ -118,12 +118,12 @@ public class InventoryUI : MonoBehaviour
             if (currentFilterType == null)
             {
                 // Nếu ở Tab "Tất cả": Hiển thị Tổng số ô đã dùng / Tổng sức chứa
-                capacityText.text = $"Total {totalUsedSlotsInWholeInventory}/{maxCapacity}";
+                capacityText.text = $"{totalUsedSlotsInWholeInventory}/{maxCapacity}";
             }
             else
             {
                 // Nếu ở các Tab phân loại (Seed, Crop...): Hiển thị Số ô của loại đó / Tổng sức chứa
-                capacityText.text = $"Total {validSlots.Count}/{maxCapacity}";
+                capacityText.text = $"{validSlots.Count}/{maxCapacity}";
             }
         }
 
