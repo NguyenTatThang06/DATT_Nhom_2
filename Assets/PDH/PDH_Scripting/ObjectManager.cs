@@ -21,6 +21,8 @@ public class ObjectManager : MonoBehaviour
     public GameObject win2ndStar;
     public GameObject win3rdStar;
 
+    
+
     [Header("OVERALL")]
     [SerializeField] private CircleNote movingCirclePrefab;
     [SerializeField] private CircleNote rottenApplePrefab;
@@ -56,7 +58,7 @@ public class ObjectManager : MonoBehaviour
     private float score80 = 0f;
     private float score100 = 0f;
 
-    
+    public GameObject exitBtn;
     
     [Header("PROGRESS BAR")]
     [SerializeField] private Slider progressSlider;
@@ -99,6 +101,8 @@ public class ObjectManager : MonoBehaviour
         currentCombo = 0;
         highestCombo = 0;
         normalAppleCount = 0;
+
+        exitBtn.SetActive(false);
     }
 
     private void PrepareAppleSequence()
@@ -383,16 +387,19 @@ public class ObjectManager : MonoBehaviour
         {
             PlayerDataManager.Instance.AddApple(totalApple);
             PlayerDataManager.Instance.AddExp(300);
+            exitBtn.SetActive(true);
         }
         else if(score >= score80)
         {
             PlayerDataManager.Instance.AddApple(totalApple);
             PlayerDataManager.Instance.AddExp(200);
+            exitBtn.SetActive(true);
         }
         else if(score >= score70)
         {
             PlayerDataManager.Instance.AddApple(totalApple);
             PlayerDataManager.Instance.AddExp(100);
+            exitBtn.SetActive(true);
         }
         else
         {
