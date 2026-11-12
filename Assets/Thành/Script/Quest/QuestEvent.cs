@@ -69,23 +69,31 @@ public class QuestEvent : MonoBehaviour
     [SerializeField] private Button claimButton;
     [SerializeField] private Button cancelButton;
     [SerializeField] private Button closeDetailsButton;
+    [Tooltip("Button that hides the main quest panel.")]
+    [SerializeField] private Button exitQuestPanelButton;
     [Header("Quest rotation")]
     [Tooltip("Optional TMP text that shows the time until a new quest appears.")]
     [SerializeField] private TMP_Text spawnCountdownText;
-    [SerializeField, Min(1)] private int maxActiveQuests = 3;
+    [Tooltip("Maximum number of active quests, including newly spawned quests.")]
+    [SerializeField, Min(1), InspectorName("Max active quests")]
+    private int maxActiveQuests = 3;
+    [Tooltip("Time between quest spawn attempts, even while all quest slots are occupied.")]
     [SerializeField, Min(1f)] private float questSpawnInterval = 60f;
 
     private readonly List<QuestProgress> activeQuests = new List<QuestProgress>();
+    private readonly List<QuestSummarySlot> runtimeSummarySlots = new List<QuestSummarySlot>();
+    private readonly List<UnityAction> summaryButtonHandlers = new List<UnityAction>();
     private FishingPuddleSpawnArea spawnArea;
     private QuestProgress selectedQuest;
     private QuestData lastRemovedQuestData;
-    private UnityAction[] summaryButtonHandlers;
     private UnityAction[] deleteButtonHandlers;
     private UnityAction claimButtonHandler;
     private UnityAction cancelButtonHandler;
     private UnityAction closeDetailsButtonHandler;
+    private UnityAction exitQuestPanelButtonHandler;
     private Coroutine spawnCoroutine;
     private bool detailsPanelOpen;
+    private bool initialized;
     private bool spawnCountdownActive;
     private float nextQuestSpawnTime;
     private int displayedCountdownSeconds = -1;
@@ -111,6 +119,8 @@ public class QuestEvent : MonoBehaviour
             return;
         }
 
+        InitializeSummarySlots();
+        activeQuests.Capacity = Mathf.Max(activeQuests.Capacity, GetQuestCapacity());
         foreach (QuestData data in questData)
         {
             if (data == null)
@@ -142,7 +152,29 @@ public class QuestEvent : MonoBehaviour
         selectedQuest = activeQuests[0];
         detailsPanelOpen = detailsPanel != null && detailsPanel.activeSelf;
         UpdateQuestUi();
+        initialized = true;
         StartSpawnTimerIfNeeded();
+    }
+
+    private void OnEnable()
+    {
+        if (initialized)
+        {
+            UpdateQuestUi();
+            StartSpawnTimerIfNeeded();
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (spawnCoroutine != null)
+        {
+            StopCoroutine(spawnCoroutine);
+            spawnCoroutine = null;
+        }
+
+        spawnCountdownActive = false;
+        UpdateSpawnCountdownText();
     }
 
     private void Update()
@@ -150,19 +182,72 @@ public class QuestEvent : MonoBehaviour
         UpdateSpawnCountdownText();
     }
 
-    private int GetQuestCapacity()
+    private void InitializeSummarySlots()
     {
-        int capacity = Mathf.Max(1, maxActiveQuests);
-        if (summarySlots != null && summarySlots.Length > 0)
+        if (summarySlots == null)
         {
-            capacity = Mathf.Min(capacity, summarySlots.Length);
-        }
-        else if (questObjectiveTexts != null && questObjectiveTexts.Length > 0)
-        {
-            capacity = Mathf.Min(capacity, questObjectiveTexts.Length);
+            return;
         }
 
-        return capacity;
+        foreach (QuestSummarySlot slot in summarySlots)
+        {
+            if (slot == null)
+            {
+                continue;
+            }
+
+            Transform itemRoot = FindSummaryItemRoot(slot);
+            if (itemRoot == null)
+            {
+                Debug.LogError(
+                    "QuestEvent could not find the quest row containing the summary UI references.",
+                    this);
+                continue;
+            }
+
+            slot.root = itemRoot.gameObject;
+            runtimeSummarySlots.Add(slot);
+        }
+    }
+
+    private static Transform FindSummaryItemRoot(QuestSummarySlot slot)
+    {
+        Transform candidate = slot.questName != null ? slot.questName.transform : null;
+        if (candidate == null)
+        {
+            candidate = slot.description != null ? slot.description.transform :
+                slot.progressText != null ? slot.progressText.transform :
+                slot.progressSlider != null ? slot.progressSlider.transform :
+                slot.icon != null ? slot.icon.transform :
+                slot.detailsButton != null ? slot.detailsButton.transform : null;
+        }
+
+        while (candidate != null)
+        {
+            if (IsSummarySlotWithin(candidate, slot))
+            {
+                return candidate;
+            }
+
+            candidate = candidate.parent;
+        }
+
+        return null;
+    }
+
+    private static bool IsSummarySlotWithin(Transform root, QuestSummarySlot slot)
+    {
+        return IsWithin(slot.icon != null ? slot.icon.transform : null, root) &&
+               IsWithin(slot.questName != null ? slot.questName.transform : null, root) &&
+               IsWithin(slot.description != null ? slot.description.transform : null, root) &&
+               IsWithin(slot.progressSlider != null ? slot.progressSlider.transform : null, root) &&
+               IsWithin(slot.progressText != null ? slot.progressText.transform : null, root) &&
+               IsWithin(slot.detailsButton != null ? slot.detailsButton.transform : null, root);
+    }
+
+    private static bool IsWithin(Transform child, Transform root)
+    {
+        return child == null || child == root || child.IsChildOf(root);
     }
 
     private bool IsQuestDataUsable(QuestData data)
@@ -201,25 +286,18 @@ public class QuestEvent : MonoBehaviour
         {
             Debug.LogWarning("Quest cancel button is not assigned.", this);
         }
+
+        if (exitQuestPanelButton == null)
+        {
+            Debug.LogWarning("Quest panel exit button is not assigned.", this);
+        }
     }
 
     private void RegisterButtonHandlers()
     {
-        if (summarySlots != null)
+        for (int i = 0; i < runtimeSummarySlots.Count; i++)
         {
-            summaryButtonHandlers = new UnityAction[summarySlots.Length];
-            for (int i = 0; i < summarySlots.Length; i++)
-            {
-                QuestSummarySlot slot = summarySlots[i];
-                if (slot == null || slot.detailsButton == null)
-                {
-                    continue;
-                }
-
-                int questIndex = i;
-                summaryButtonHandlers[i] = () => OpenDetails(questIndex);
-                slot.detailsButton.onClick.AddListener(summaryButtonHandlers[i]);
-            }
+            RegisterSummaryButtonHandler(i);
         }
 
         if (questDeleteButtons != null)
@@ -255,6 +333,25 @@ public class QuestEvent : MonoBehaviour
             closeDetailsButtonHandler = CloseDetails;
             closeDetailsButton.onClick.AddListener(closeDetailsButtonHandler);
         }
+
+        if (exitQuestPanelButton != null)
+        {
+            exitQuestPanelButtonHandler = CloseQuestPanel;
+            exitQuestPanelButton.onClick.AddListener(exitQuestPanelButtonHandler);
+        }
+    }
+
+    private void RegisterSummaryButtonHandler(int questIndex)
+    {
+        QuestSummarySlot slot = runtimeSummarySlots[questIndex];
+        UnityAction handler = null;
+        if (slot != null && slot.detailsButton != null)
+        {
+            handler = () => OpenDetails(questIndex);
+            slot.detailsButton.onClick.AddListener(handler);
+        }
+
+        summaryButtonHandlers.Add(handler);
     }
 
     public void RegisterSuccessfulCatch(FishingPuddle.Rarity rarity)
@@ -350,11 +447,12 @@ public class QuestEvent : MonoBehaviour
 
     private void UpdateQuestUi()
     {
-        if (summarySlots != null && summarySlots.Length > 0)
+        EnsureSummarySlots(activeQuests.Count);
+        if (runtimeSummarySlots.Count > 0)
         {
-            for (int i = 0; i < summarySlots.Length; i++)
+            for (int i = 0; i < runtimeSummarySlots.Count; i++)
             {
-                QuestSummarySlot slot = summarySlots[i];
+                QuestSummarySlot slot = runtimeSummarySlots[i];
                 if (slot == null)
                 {
                     continue;
@@ -388,6 +486,143 @@ public class QuestEvent : MonoBehaviour
         UpdateDetailsPanel();
     }
 
+    private int GetQuestCapacity()
+    {
+        return Mathf.Max(1, maxActiveQuests);
+    }
+
+    private void EnsureSummarySlots(int requiredCount)
+    {
+        if (runtimeSummarySlots.Count == 0)
+        {
+            return;
+        }
+
+        QuestSummarySlot template = runtimeSummarySlots[0];
+        Transform templateRoot = template.root.transform;
+        RectTransform templateRect = templateRoot as RectTransform;
+        if (templateRect == null)
+        {
+            Debug.LogError("QuestEvent quest row must have a RectTransform.", this);
+            return;
+        }
+
+        while (runtimeSummarySlots.Count < requiredCount)
+        {
+            int slotIndex = runtimeSummarySlots.Count;
+            Transform parent = templateRoot.parent;
+            if (parent == null)
+            {
+                Debug.LogError("QuestEvent quest row has no list content parent.", this);
+                return;
+            }
+
+            GameObject clone = Instantiate(templateRoot.gameObject, parent, false);
+            clone.name = $"{templateRoot.name} ({slotIndex + 1})";
+            RectTransform cloneRect = clone.transform as RectTransform;
+            cloneRect.anchoredPosition = templateRect.anchoredPosition +
+                Vector2.down * templateRect.rect.height * slotIndex;
+
+            QuestSummarySlot cloneSlot = CloneSummarySlotReferences(template, templateRoot, clone.transform);
+            if (!HasMappedSummarySlotReferences(template, cloneSlot))
+            {
+                Destroy(clone);
+                Debug.LogError("QuestEvent could not map the UI references on a cloned quest row.", this);
+                return;
+            }
+
+            runtimeSummarySlots.Add(cloneSlot);
+            RegisterSummaryButtonHandler(slotIndex);
+            UpdateQuestListContentSize(parent as RectTransform, templateRect.rect.height, runtimeSummarySlots.Count);
+        }
+    }
+
+    private static QuestSummarySlot CloneSummarySlotReferences(
+        QuestSummarySlot source,
+        Transform sourceRoot,
+        Transform cloneRoot)
+    {
+        return new QuestSummarySlot
+        {
+            root = cloneRoot.gameObject,
+            icon = MapComponent(source.icon, sourceRoot, cloneRoot),
+            questName = MapComponent(source.questName, sourceRoot, cloneRoot),
+            description = MapComponent(source.description, sourceRoot, cloneRoot),
+            progressSlider = MapComponent(source.progressSlider, sourceRoot, cloneRoot),
+            progressText = MapComponent(source.progressText, sourceRoot, cloneRoot),
+            detailsButton = MapComponent(source.detailsButton, sourceRoot, cloneRoot)
+        };
+    }
+
+    private static bool HasMappedSummarySlotReferences(QuestSummarySlot source, QuestSummarySlot clone)
+    {
+        return (source.icon == null || clone.icon != null) &&
+               (source.questName == null || clone.questName != null) &&
+               (source.description == null || clone.description != null) &&
+               (source.progressSlider == null || clone.progressSlider != null) &&
+               (source.progressText == null || clone.progressText != null) &&
+               (source.detailsButton == null || clone.detailsButton != null);
+    }
+
+    private static T MapComponent<T>(T source, Transform sourceRoot, Transform cloneRoot)
+        where T : Component
+    {
+        if (source == null)
+        {
+            return null;
+        }
+
+        Transform sourceTransform = source.transform;
+        List<int> childIndices = new List<int>();
+        while (sourceTransform != sourceRoot)
+        {
+            if (sourceTransform == null || sourceTransform.parent == null)
+            {
+                return null;
+            }
+
+            childIndices.Add(sourceTransform.GetSiblingIndex());
+            sourceTransform = sourceTransform.parent;
+        }
+
+        Transform cloneTransform = cloneRoot;
+        for (int i = childIndices.Count - 1; i >= 0; i--)
+        {
+            int childIndex = childIndices[i];
+            if (childIndex >= cloneTransform.childCount)
+            {
+                return null;
+            }
+
+            cloneTransform = cloneTransform.GetChild(childIndex);
+        }
+
+        return cloneTransform.GetComponent<T>();
+    }
+
+    private static void UpdateQuestListContentSize(
+        RectTransform content,
+        float rowHeight,
+        int rowCount)
+    {
+        if (content == null)
+        {
+            return;
+        }
+
+        if (content.GetComponentInParent<ScrollRect>() != null)
+        {
+            content.pivot = new Vector2(content.pivot.x, 1f);
+            Vector2 position = content.anchoredPosition;
+            position.y = 0f;
+            content.anchoredPosition = position;
+        }
+
+        content.SetSizeWithCurrentAnchors(
+            RectTransform.Axis.Vertical,
+            Mathf.Max(content.rect.height, rowHeight * rowCount));
+    }
+
     private void UpdateSummarySlot(QuestSummarySlot slot, QuestProgress quest)
     {
         if (slot.icon != null)
@@ -408,6 +643,7 @@ public class QuestEvent : MonoBehaviour
 
         if (slot.progressSlider != null)
         {
+            slot.progressSlider.interactable = false;
             slot.progressSlider.minValue = 0f;
             slot.progressSlider.maxValue = 1f;
             slot.progressSlider.value = (float)quest.CurrentCount / quest.RequiredCount;
@@ -510,6 +746,7 @@ public class QuestEvent : MonoBehaviour
 
         if (detailsProgressSlider != null)
         {
+            detailsProgressSlider.interactable = false;
             detailsProgressSlider.minValue = 0f;
             detailsProgressSlider.maxValue = 1f;
             detailsProgressSlider.value = (float)selectedQuest.CurrentCount / selectedQuest.RequiredCount;
@@ -632,6 +869,11 @@ public class QuestEvent : MonoBehaviour
         UpdateDetailsPanel();
     }
 
+    private void CloseQuestPanel()
+    {
+        gameObject.SetActive(false);
+    }
+
     private void ClaimSelectedQuest()
     {
         if (selectedQuest == null || selectedQuest.CurrentCount < selectedQuest.RequiredCount)
@@ -695,16 +937,10 @@ public class QuestEvent : MonoBehaviour
             return;
         }
 
-        if (spawnCoroutine != null)
+        if (spawnCoroutine == null)
         {
-            StopCoroutine(spawnCoroutine);
+            spawnCoroutine = StartCoroutine(SpawnQuestAfterDelay());
         }
-
-        spawnCountdownActive = true;
-        nextQuestSpawnTime = Time.realtimeSinceStartup + Mathf.Max(1f, questSpawnInterval);
-        displayedCountdownSeconds = -1;
-        UpdateSpawnCountdownText();
-        spawnCoroutine = StartCoroutine(SpawnQuestAfterDelay());
     }
 
     private void UpdateSpawnCountdownText()
@@ -714,7 +950,7 @@ public class QuestEvent : MonoBehaviour
             return;
         }
 
-        bool showCountdown = spawnCountdownActive && activeQuests.Count < GetQuestCapacity();
+        bool showCountdown = spawnCountdownActive;
         if (spawnCountdownText.gameObject.activeSelf != showCountdown)
         {
             spawnCountdownText.gameObject.SetActive(showCountdown);
@@ -741,33 +977,48 @@ public class QuestEvent : MonoBehaviour
 
     private IEnumerator SpawnQuestAfterDelay()
     {
-        yield return new WaitForSecondsRealtime(Mathf.Max(1f, questSpawnInterval));
-        spawnCoroutine = null;
+        while (activeQuests.Count < GetQuestCapacity())
+        {
+            float spawnInterval = Mathf.Max(1f, questSpawnInterval);
+            spawnCountdownActive = true;
+            nextQuestSpawnTime = Time.realtimeSinceStartup + spawnInterval;
+            displayedCountdownSeconds = -1;
+            UpdateSpawnCountdownText();
+
+            yield return new WaitForSecondsRealtime(spawnInterval);
+
+            spawnCountdownActive = false;
+            UpdateSpawnCountdownText();
+
+            if (activeQuests.Count >= GetQuestCapacity())
+            {
+                break;
+            }
+
+            QuestData data = GetReplacementQuestData();
+            if (data == null)
+            {
+                Debug.LogWarning("No usable QuestData is available to spawn a new quest.", this);
+                continue;
+            }
+
+            QuestProgress newQuest = CreateQuestProgress(data);
+            activeQuests.Add(newQuest);
+            lastRemovedQuestData = null;
+            if (selectedQuest == null)
+            {
+                selectedQuest = newQuest;
+            }
+
+            UpdateQuestUi();
+            Debug.Log(
+                $"QuestEvent: Đã spawn nhiệm vụ '{GetQuestDisplayName(newQuest)}'. Tổng nhiệm vụ đang hoạt động: {activeQuests.Count}.",
+                this);
+        }
+
         spawnCountdownActive = false;
+        spawnCoroutine = null;
         UpdateSpawnCountdownText();
-        if (activeQuests.Count >= GetQuestCapacity())
-        {
-            yield break;
-        }
-
-        QuestData data = GetReplacementQuestData();
-        if (data == null)
-        {
-            Debug.LogWarning("No usable QuestData is available to spawn a new quest.", this);
-            StartSpawnTimerIfNeeded();
-            yield break;
-        }
-
-        QuestProgress newQuest = CreateQuestProgress(data);
-        activeQuests.Add(newQuest);
-        lastRemovedQuestData = null;
-        if (selectedQuest == null)
-        {
-            selectedQuest = newQuest;
-        }
-
-        UpdateQuestUi();
-        StartSpawnTimerIfNeeded();
     }
 
     private QuestData GetReplacementQuestData()
@@ -841,15 +1092,12 @@ public class QuestEvent : MonoBehaviour
             StopCoroutine(spawnCoroutine);
         }
 
-        if (summarySlots != null && summaryButtonHandlers != null)
+        for (int i = 0; i < runtimeSummarySlots.Count && i < summaryButtonHandlers.Count; i++)
         {
-            for (int i = 0; i < summarySlots.Length && i < summaryButtonHandlers.Length; i++)
+            QuestSummarySlot slot = runtimeSummarySlots[i];
+            if (slot != null && slot.detailsButton != null && summaryButtonHandlers[i] != null)
             {
-                if (summarySlots[i] != null && summarySlots[i].detailsButton != null &&
-                    summaryButtonHandlers[i] != null)
-                {
-                    summarySlots[i].detailsButton.onClick.RemoveListener(summaryButtonHandlers[i]);
-                }
+                slot.detailsButton.onClick.RemoveListener(summaryButtonHandlers[i]);
             }
         }
 
@@ -867,6 +1115,11 @@ public class QuestEvent : MonoBehaviour
         if (closeDetailsButton != null && closeDetailsButtonHandler != null)
         {
             closeDetailsButton.onClick.RemoveListener(closeDetailsButtonHandler);
+        }
+
+        if (exitQuestPanelButton != null && exitQuestPanelButtonHandler != null)
+        {
+            exitQuestPanelButton.onClick.RemoveListener(exitQuestPanelButtonHandler);
         }
     }
 
