@@ -25,11 +25,14 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] private float notificationDuration = 2f;    
 
     [Header("Capacity Display (Sức chứa)")]
-    [SerializeField] private TextMeshProUGUI capacityText; // Kéo Text "Total 9999/9999" vào đây
+    [SerializeField] private TextMeshProUGUI capacityText; 
 
     private List<SlotUI> slotUIs = new List<SlotUI>();
     private ItemType? currentFilterType = null; 
     private Coroutine hideNotificationRoutine;
+
+    // Biến lưu trữ ô đang được click (MỚI)
+    private SlotUI currentlySelectedSlot = null;
 
     private void Awake()
     {
@@ -73,19 +76,11 @@ public class InventoryUI : MonoBehaviour
         }
     }
 
-    // ============================================================
-    // HỆ THỐNG LỌC THEO TAB 
-    // ============================================================
-
     public void FilterAll() { currentFilterType = null; UpdateInventoryUI(); }
     public void FilterSeed() { currentFilterType = ItemType.Seed; UpdateInventoryUI(); }
     public void FilterCrop() { currentFilterType = ItemType.Crop; UpdateInventoryUI(); }
     public void FilterAnimalProduct() { currentFilterType = ItemType.AnimalProduct; UpdateInventoryUI(); }
     public void FilterCD() { currentFilterType = ItemType.CD; UpdateInventoryUI(); }
-
-    // ============================================================
-    // CẬP NHẬT GIAO DIỆN KHO & TEXT SỨC CHỨA
-    // ============================================================
 
     public void UpdateInventoryUI()
     {
@@ -94,9 +89,9 @@ public class InventoryUI : MonoBehaviour
 
         List<InventorySlot> serverSlots = InventoryManager.Instance.slots;
         List<InventorySlot> validSlots = new List<InventorySlot>();
-        int totalUsedSlotsInWholeInventory = 0; // Đếm tổng ô đã dùng trong toàn bộ kho
+        int totalUsedSlotsInWholeInventory = 0; 
 
-        // Bước 1: Lọc item theo Tab
+        // Lọc item theo Tab
         foreach (var slot in serverSlots)
         {
             if (!slot.IsEmpty)
@@ -110,31 +105,23 @@ public class InventoryUI : MonoBehaviour
             }
         }
 
-        // Bước 2: Cập nhật dòng chữ Total 9999/9999
+        // Cập nhật text Sức chứa
         if (capacityText != null)
         {
-            int maxCapacity = InventoryManager.Instance.capacity; // Mặc định là 20
-
-            if (currentFilterType == null)
-            {
-                // Nếu ở Tab "Tất cả": Hiển thị Tổng số ô đã dùng / Tổng sức chứa
-                capacityText.text = $"{totalUsedSlotsInWholeInventory}/{maxCapacity}";
-            }
-            else
-            {
-                // Nếu ở các Tab phân loại (Seed, Crop...): Hiển thị Số ô của loại đó / Tổng sức chứa
-                capacityText.text = $"{validSlots.Count}/{maxCapacity}";
-            }
+            int maxCapacity = InventoryManager.Instance.capacity; 
+            capacityText.text = currentFilterType == null ? 
+                $"{totalUsedSlotsInWholeInventory}/{maxCapacity}" : $"{validSlots.Count}/{maxCapacity}";
         }
 
-        // Bước 3: Xóa hết các ô slot cũ
+        // Xóa các ô slot cũ
         foreach (Transform child in contentContainer)
         {
             Destroy(child.gameObject);
         }
         slotUIs.Clear();
+        currentlySelectedSlot = null;
 
-        // Bước 4: Spawn ô mới
+        // Spawn ô mới
         foreach (var slot in validSlots)
         {
             GameObject newSlotObj = Instantiate(slotPrefab, contentContainer);
@@ -142,14 +129,54 @@ public class InventoryUI : MonoBehaviour
             if (slotUI != null)
             {
                 slotUI.SetSlotData(slot);
+                
+                // (MỚI) Thêm sự kiện click
+                Button btn = slotUI.GetComponent<Button>();
+                if (btn != null)
+                {
+                    SlotUI currentUI = slotUI;
+                    ItemData currentItem = slot.itemData;
+                    btn.onClick.AddListener(() => OnSlotClicked(currentUI, currentItem));
+                }
+                
                 slotUIs.Add(slotUI);
+            }
+        }
+
+        // (MỚI) UX - Tự động hiển thị chi tiết Item đầu tiên
+        if (slotUIs.Count > 0)
+        {
+            OnSlotClicked(slotUIs[0], validSlots[0].itemData);
+        }
+        else
+        {
+            // Nếu rỗng, gọi hàm Clear từ script Detail
+            if (InventoryDetailUI.Instance != null)
+            {
+                InventoryDetailUI.Instance.ClearDetail();
             }
         }
     }
 
-    // ============================================================
-    // HỆ THỐNG THÔNG BÁO & OPEN/CLOSE
-    // ============================================================
+    // (MỚI) Logic xử lý khi click vào 1 ô đồ
+    private void OnSlotClicked(SlotUI clickedSlot, ItemData item)
+    {
+        // 1. Tắt highlight ô cũ
+        if (currentlySelectedSlot != null)
+        {
+            currentlySelectedSlot.SetHighlight(false); 
+        }
+
+        // 2. Bật highlight ô mới
+        currentlySelectedSlot = clickedSlot;
+        currentlySelectedSlot.SetHighlight(true);
+
+        // 3. Gửi data sang Panel bên phải
+        if (InventoryDetailUI.Instance != null)
+        {
+            InventoryDetailUI.Instance.ShowDetail(item);
+        }
+    }
 
     private void ShowNotification(string message)
     {
