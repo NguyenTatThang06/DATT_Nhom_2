@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -16,10 +17,7 @@ public struct QuestRewardLayout
 [System.Serializable]
 public class QuestRewardSlot
 {
-    [Tooltip("Icon Image for this reward type.")]
     public Image icon;
-
-    [Tooltip("TMP text that displays this reward amount.")]
     public TMP_Text amountText;
 }
 
@@ -31,46 +29,66 @@ public class QuestRewardRow
     public QuestRewardSlot experience;
 }
 
+[System.Serializable]
+public class QuestSummarySlot
+{
+    public GameObject root;
+    public Image icon;
+    public TMP_Text questName;
+    public TMP_Text description;
+    public Slider progressSlider;
+    public TMP_Text progressText;
+    public Button detailsButton;
+}
+
 public class QuestEvent : MonoBehaviour
 {
     [SerializeField] private TMP_Text[] questObjectiveTexts;
     [SerializeField] private QuestData[] questData;
     [SerializeField] private Button[] questDeleteButtons;
-    [Tooltip("Add one row per quest. Assign the Coin, Gem, and Experience icon and amount text in each row.")]
     [SerializeField] private QuestRewardRow[] questRewardSlots;
-    [Header("Fallback layout used when no complete reward slot rows are assigned")]
     [SerializeField] private Sprite[] rewardIcons;
-    [SerializeField] private float rewardStartX = 198f;
-    [SerializeField] private float rewardSpacing = 43f;
-    [SerializeField] private QuestRewardLayout[] rewardLayouts =
-    {
-        new QuestRewardLayout
-        {
-            iconSize = new Vector2(18f, 18f),
-            iconOffset = new Vector2(-11f, 0f),
-            amountSize = new Vector2(34f, 24f),
-            amountOffset = new Vector2(13f, 0f)
-        },
-        new QuestRewardLayout
-        {
-            iconSize = new Vector2(18f, 18f),
-            iconOffset = new Vector2(-11f, 0f),
-            amountSize = new Vector2(34f, 24f),
-            amountOffset = new Vector2(13f, 0f)
-        },
-        new QuestRewardLayout
-        {
-            iconSize = new Vector2(18f, 18f),
-            iconOffset = new Vector2(-11f, 0f),
-            amountSize = new Vector2(34f, 24f),
-            amountOffset = new Vector2(13f, 0f)
-        }
-    };
+    public float rewardStartX = 198f;
+    public float rewardSpacing = 43f;
+    public QuestRewardLayout[] rewardLayouts;
+    [Header("Quest UI slots - assign existing UI objects in the Inspector")]
+    [Tooltip("One summary slot per quest, ordered to match questData.")]
+    [SerializeField] private QuestSummarySlot[] summarySlots;
+    [Tooltip("Root panel of the existing quest details UI.")]
+    [SerializeField] private GameObject detailsPanel;
+    [Tooltip("Optional icon shown in the details panel.")]
+    [SerializeField] private Image detailsIcon;
+    [SerializeField] private TMP_Text detailsQuestName;
+    [SerializeField] private TMP_Text detailsDescription;
+    [Tooltip("Text that displays the required objective amount.")]
+    [SerializeField] private TMP_Text detailsQuantity;
+    [SerializeField] private Slider detailsProgressSlider;
+    [SerializeField] private TMP_Text detailsProgressText;
+    [Tooltip("Existing reward icons and amount texts shown in the details panel.")]
+    [SerializeField] private QuestRewardRow detailsRewardSlots;
+    [SerializeField] private Button claimButton;
+    [SerializeField] private Button cancelButton;
+    [SerializeField] private Button closeDetailsButton;
+    [Header("Quest rotation")]
+    [Tooltip("Optional TMP text that shows the time until a new quest appears.")]
+    [SerializeField] private TMP_Text spawnCountdownText;
+    [SerializeField, Min(1)] private int maxActiveQuests = 3;
+    [SerializeField, Min(1f)] private float questSpawnInterval = 60f;
 
     private readonly List<QuestProgress> activeQuests = new List<QuestProgress>();
-    private QuestRewardDisplay[] rewardDisplays;
-    private UnityAction[] deleteButtonHandlers;
     private FishingPuddleSpawnArea spawnArea;
+    private QuestProgress selectedQuest;
+    private QuestData lastRemovedQuestData;
+    private UnityAction[] summaryButtonHandlers;
+    private UnityAction[] deleteButtonHandlers;
+    private UnityAction claimButtonHandler;
+    private UnityAction cancelButtonHandler;
+    private UnityAction closeDetailsButtonHandler;
+    private Coroutine spawnCoroutine;
+    private bool detailsPanelOpen;
+    private bool spawnCountdownActive;
+    private float nextQuestSpawnTime;
+    private int displayedCountdownSeconds = -1;
 
     private sealed class QuestProgress
     {
@@ -83,24 +101,13 @@ public class QuestEvent : MonoBehaviour
         public int ExperienceReward;
     }
 
-    private sealed class QuestRewardDisplay
-    {
-        public TMP_Text[] AmountTexts;
-    }
-
     private void Awake()
     {
-        if (questObjectiveTexts == null || questObjectiveTexts.Length == 0)
-        {
-            Debug.LogError("Assign one quest objective text per QuestData on the QuestEvent component.", this);
-            return;
-        }
-
         spawnArea = FindFirstObjectByType<FishingPuddleSpawnArea>();
-
         if (questData == null || questData.Length == 0)
         {
             Debug.LogError("Assign at least one QuestData asset on the QuestEvent component.", this);
+            enabled = false;
             return;
         }
 
@@ -112,101 +119,142 @@ public class QuestEvent : MonoBehaviour
                 continue;
             }
 
-            if (data.ObjectiveType == QuestObjectiveType.CatchFish && spawnArea == null)
+            if (activeQuests.Count >= GetQuestCapacity())
             {
-                Debug.LogError("A fish quest requires a FishingPuddleSpawnArea in the scene.", this);
-                continue;
+                break;
             }
 
-            activeQuests.Add(CreateQuestProgress(data));
+            if (IsQuestDataUsable(data))
+            {
+                activeQuests.Add(CreateQuestProgress(data));
+            }
         }
 
-        if (questObjectiveTexts.Length < activeQuests.Count)
+        if (activeQuests.Count == 0)
+        {
+            Debug.LogError("QuestEvent has no usable QuestData entries for this scene.", this);
+            enabled = false;
+            return;
+        }
+
+        ValidateUiSlots();
+        RegisterButtonHandlers();
+        selectedQuest = activeQuests[0];
+        detailsPanelOpen = detailsPanel != null && detailsPanel.activeSelf;
+        UpdateQuestUi();
+        StartSpawnTimerIfNeeded();
+    }
+
+    private void Update()
+    {
+        UpdateSpawnCountdownText();
+    }
+
+    private int GetQuestCapacity()
+    {
+        int capacity = Mathf.Max(1, maxActiveQuests);
+        if (summarySlots != null && summarySlots.Length > 0)
+        {
+            capacity = Mathf.Min(capacity, summarySlots.Length);
+        }
+        else if (questObjectiveTexts != null && questObjectiveTexts.Length > 0)
+        {
+            capacity = Mathf.Min(capacity, questObjectiveTexts.Length);
+        }
+
+        return capacity;
+    }
+
+    private bool IsQuestDataUsable(QuestData data)
+    {
+        if (data.ObjectiveType == QuestObjectiveType.CatchFish && spawnArea == null)
         {
             Debug.LogError(
-                $"QuestEvent has {activeQuests.Count} active quests but only {questObjectiveTexts.Length} objective texts.",
+                $"Quest '{data.QuestName}' requires a FishingPuddleSpawnArea in the scene.",
                 this);
+            return false;
         }
 
-        CreateRewardDisplays();
-        RegisterDeleteButtonHandlers();
-        ShowCurrentQuests();
+        return true;
     }
 
-    private void RegisterDeleteButtonHandlers()
+    private void ValidateUiSlots()
     {
-        if (questDeleteButtons == null || questDeleteButtons.Length == 0)
-        {
-            return;
-        }
-
-        deleteButtonHandlers = new UnityAction[questDeleteButtons.Length];
-        for (int i = 0; i < questDeleteButtons.Length; i++)
-        {
-            Button deleteButton = questDeleteButtons[i];
-            if (deleteButton == null)
-            {
-                Debug.LogWarning($"Quest delete button at index {i} is not assigned.", this);
-                continue;
-            }
-
-            if (i >= activeQuests.Count)
-            {
-                Debug.LogWarning(
-                    $"Quest delete button at index {i} has no matching active quest.",
-                    this);
-                continue;
-            }
-
-            int questIndex = i;
-            deleteButtonHandlers[i] = () => ReplaceQuest(questIndex);
-            deleteButton.onClick.AddListener(deleteButtonHandlers[i]);
-        }
-    }
-
-    private void ReplaceQuest(int questIndex)
-    {
-        if (questIndex < 0 || questIndex >= activeQuests.Count)
-        {
-            Debug.LogError($"Cannot replace quest at invalid index {questIndex}.", this);
-            return;
-        }
-
-        QuestData replacementData = GetReplacementQuestData(questIndex);
-        if (replacementData == null)
-        {
-            return;
-        }
-
-        activeQuests[questIndex] = CreateQuestProgress(replacementData);
-        ShowCurrentQuests();
-    }
-
-    private QuestData GetReplacementQuestData(int questIndex)
-    {
-        List<QuestData> availableQuests = new List<QuestData>();
-        QuestObjectiveType currentObjectiveType = activeQuests[questIndex].Data.ObjectiveType;
-        foreach (QuestData data in questData)
-        {
-            if (data == null || data.ObjectiveType == currentObjectiveType ||
-                (data.ObjectiveType == QuestObjectiveType.CatchFish && spawnArea == null))
-            {
-                continue;
-            }
-
-            availableQuests.Add(data);
-        }
-
-        if (availableQuests.Count == 0)
+        if (summarySlots == null || summarySlots.Length == 0)
         {
             Debug.LogWarning(
-                $"No quest with a different objective type is available to replace quest {questIndex + 1}. " +
-                "Add QuestData assets of other objective types to the QuestEvent component.",
+                "No quest summary slots are assigned. Assign summarySlots or legacy questObjectiveTexts in the Inspector.",
                 this);
-            return null;
         }
 
-        return availableQuests[Random.Range(0, availableQuests.Count)];
+        if (detailsPanel == null)
+        {
+            Debug.LogWarning("Quest details panel is not assigned.", this);
+        }
+
+        if (claimButton == null)
+        {
+            Debug.LogWarning("Quest claim button is not assigned.", this);
+        }
+
+        if (cancelButton == null)
+        {
+            Debug.LogWarning("Quest cancel button is not assigned.", this);
+        }
+    }
+
+    private void RegisterButtonHandlers()
+    {
+        if (summarySlots != null)
+        {
+            summaryButtonHandlers = new UnityAction[summarySlots.Length];
+            for (int i = 0; i < summarySlots.Length; i++)
+            {
+                QuestSummarySlot slot = summarySlots[i];
+                if (slot == null || slot.detailsButton == null)
+                {
+                    continue;
+                }
+
+                int questIndex = i;
+                summaryButtonHandlers[i] = () => OpenDetails(questIndex);
+                slot.detailsButton.onClick.AddListener(summaryButtonHandlers[i]);
+            }
+        }
+
+        if (questDeleteButtons != null)
+        {
+            deleteButtonHandlers = new UnityAction[questDeleteButtons.Length];
+            for (int i = 0; i < questDeleteButtons.Length; i++)
+            {
+                if (questDeleteButtons[i] == null)
+                {
+                    continue;
+                }
+
+                int questIndex = i;
+                deleteButtonHandlers[i] = () => RemoveQuestAt(questIndex);
+                questDeleteButtons[i].onClick.AddListener(deleteButtonHandlers[i]);
+            }
+        }
+
+        if (claimButton != null)
+        {
+            claimButtonHandler = ClaimSelectedQuest;
+            claimButton.onClick.AddListener(claimButtonHandler);
+        }
+
+        if (cancelButton != null)
+        {
+            cancelButtonHandler = CancelSelectedQuest;
+            cancelButton.onClick.AddListener(cancelButtonHandler);
+        }
+
+        if (closeDetailsButton != null)
+        {
+            closeDetailsButtonHandler = CloseDetails;
+            closeDetailsButton.onClick.AddListener(closeDetailsButtonHandler);
+        }
     }
 
     public void RegisterSuccessfulCatch(FishingPuddle.Rarity rarity)
@@ -243,7 +291,7 @@ public class QuestEvent : MonoBehaviour
         bool progressChanged = false;
         foreach (QuestProgress quest in activeQuests)
         {
-            if (quest.Data.ObjectiveType != objectiveType)
+            if (quest.CurrentCount >= quest.RequiredCount || quest.Data.ObjectiveType != objectiveType)
             {
                 continue;
             }
@@ -261,26 +309,17 @@ public class QuestEvent : MonoBehaviour
 
             quest.CurrentCount = Mathf.Min(quest.CurrentCount + amount, quest.RequiredCount);
             progressChanged = true;
-
-            if (quest.CurrentCount >= quest.RequiredCount)
-            {
-                RequestReward(quest);
-                ResetQuest(quest);
-            }
         }
 
         if (progressChanged)
         {
-            ShowCurrentQuests();
+            UpdateQuestUi();
         }
     }
 
     private QuestProgress CreateQuestProgress(QuestData data)
     {
-        QuestProgress quest = new QuestProgress
-        {
-            Data = data
-        };
+        QuestProgress quest = new QuestProgress { Data = data };
         ResetQuest(quest);
         return quest;
     }
@@ -309,115 +348,218 @@ public class QuestEvent : MonoBehaviour
         return Random.Range(minimum, maximum + 1);
     }
 
-    private void RequestReward(QuestProgress quest)
+    private void UpdateQuestUi()
     {
-        if (CoinManager.Instance == null)
+        if (summarySlots != null && summarySlots.Length > 0)
         {
-            Debug.LogError("Quest reward could not be added because no CoinManager exists in the scene.", this);
-            return;
+            for (int i = 0; i < summarySlots.Length; i++)
+            {
+                QuestSummarySlot slot = summarySlots[i];
+                if (slot == null)
+                {
+                    continue;
+                }
+
+                bool hasQuest = i < activeQuests.Count;
+                if (slot.root != null)
+                {
+                    slot.root.SetActive(hasQuest);
+                }
+
+                if (slot.detailsButton != null)
+                {
+                    slot.detailsButton.interactable = hasQuest;
+                }
+
+                if (!hasQuest)
+                {
+                    continue;
+                }
+
+                UpdateSummarySlot(slot, activeQuests[i]);
+            }
+        }
+        else
+        {
+            UpdateLegacyObjectiveTexts();
         }
 
-        CoinManager.Instance.AddCoins(quest.CoinReward);
-        CoinManager.Instance.AddGems(quest.GemReward);
-        CoinManager.Instance.AddExperience(quest.ExperienceReward);
+        UpdateLegacyRewardSlots();
+        UpdateDetailsPanel();
     }
 
-    private void CreateRewardDisplays()
+    private void UpdateSummarySlot(QuestSummarySlot slot, QuestProgress quest)
     {
-        if (questRewardSlots != null && questRewardSlots.Length > 0)
+        if (slot.icon != null)
         {
-            rewardDisplays = new QuestRewardDisplay[activeQuests.Count];
-            for (int i = 0; i < activeQuests.Count; i++)
-            {
-                if (i >= questRewardSlots.Length)
-                {
-                    Debug.LogError(
-                        $"Quest {i + 1} has no reward slot row. Add one row per active quest.",
-                        this);
-                    continue;
-                }
+            slot.icon.sprite = quest.Data.Icon;
+            slot.icon.enabled = quest.Data.Icon != null;
+        }
 
-                QuestRewardRow row = questRewardSlots[i];
-                if (row == null)
-                {
-                    Debug.LogError($"Reward slot row {i + 1} is not assigned.", this);
-                    continue;
-                }
+        if (slot.questName != null)
+        {
+            slot.questName.text = GetQuestDisplayName(quest);
+        }
 
-                ValidateRewardSlot(row.coin, "Coin", i);
-                ValidateRewardSlot(row.gem, "Gem", i);
-                ValidateRewardSlot(row.experience, "Experience", i);
+        if (slot.description != null)
+        {
+            slot.description.text = GetQuestDescription(quest);
+        }
 
-                rewardDisplays[i] = new QuestRewardDisplay
-                {
-                    AmountTexts = GetRewardAmountTexts(row)
-                };
+        if (slot.progressSlider != null)
+        {
+            slot.progressSlider.minValue = 0f;
+            slot.progressSlider.maxValue = 1f;
+            slot.progressSlider.value = (float)quest.CurrentCount / quest.RequiredCount;
+        }
 
-                SetRewardRowActive(row, i < activeQuests.Count);
-            }
+        if (slot.progressText != null)
+        {
+            slot.progressText.text = $"{quest.CurrentCount}/{quest.RequiredCount}";
+        }
+    }
 
-            for (int i = activeQuests.Count; i < questRewardSlots.Length; i++)
-            {
-                SetRewardRowActive(questRewardSlots[i], false);
-            }
-
+    private void UpdateLegacyObjectiveTexts()
+    {
+        if (questObjectiveTexts == null)
+        {
             return;
         }
 
-        rewardDisplays = new QuestRewardDisplay[activeQuests.Count];
-        for (int i = 0; i < activeQuests.Count && i < questObjectiveTexts.Length; i++)
+        for (int i = 0; i < questObjectiveTexts.Length; i++)
         {
             TMP_Text objectiveText = questObjectiveTexts[i];
             if (objectiveText == null)
             {
-                Debug.LogError($"Quest objective text at index {i} is not assigned.", this);
                 continue;
             }
 
-            QuestRewardDisplay display = new QuestRewardDisplay
+            bool hasQuest = i < activeQuests.Count;
+            objectiveText.gameObject.SetActive(hasQuest);
+            if (hasQuest)
             {
-                AmountTexts = new TMP_Text[3]
-            };
-            rewardDisplays[i] = display;
-
-            for (int rewardIndex = 0; rewardIndex < display.AmountTexts.Length; rewardIndex++)
-            {
-                display.AmountTexts[rewardIndex] = CreateRewardAmount(
-                    objectiveText.transform.parent,
-                    objectiveText,
-                    i,
-                    rewardIndex);
+                QuestProgress quest = activeQuests[i];
+                objectiveText.text = $"{GetQuestDisplayName(quest)}: {quest.CurrentCount}/{quest.RequiredCount}";
             }
         }
     }
 
-    private static TMP_Text[] GetRewardAmountTexts(QuestRewardRow row)
+    private void UpdateLegacyRewardSlots()
     {
-        return new[]
+        if (questRewardSlots == null)
         {
-            row.coin != null ? row.coin.amountText : null,
-            row.gem != null ? row.gem.amountText : null,
-            row.experience != null ? row.experience.amountText : null
-        };
-    }
+            return;
+        }
 
-    private void ValidateRewardSlot(QuestRewardSlot slot, string rewardName, int questIndex)
-    {
-        if (slot == null || slot.icon == null || slot.amountText == null)
+        for (int i = 0; i < questRewardSlots.Length; i++)
         {
-            Debug.LogWarning(
-                $"Quest {questIndex + 1} {rewardName} slot is incomplete. Assign both its icon Image and amount TMP text.",
-                this);
+            QuestRewardRow row = questRewardSlots[i];
+            if (row == null)
+            {
+                continue;
+            }
+
+            bool hasQuest = i < activeQuests.Count;
+            SetRewardRowActive(row, hasQuest);
+            if (hasQuest)
+            {
+                UpdateRewardRow(row, activeQuests[i]);
+            }
         }
     }
 
-    private static void SetRewardRowActive(QuestRewardRow row, bool isActive)
+    private void UpdateDetailsPanel()
+    {
+        if (detailsPanel == null)
+        {
+            return;
+        }
+
+        bool hasSelectedQuest = selectedQuest != null && activeQuests.Contains(selectedQuest);
+        detailsPanel.SetActive(detailsPanelOpen && hasSelectedQuest);
+        if (!hasSelectedQuest)
+        {
+            if (claimButton != null)
+            {
+                claimButton.interactable = false;
+            }
+
+            return;
+        }
+
+        if (detailsIcon != null)
+        {
+            detailsIcon.sprite = selectedQuest.Data.Icon;
+            detailsIcon.enabled = selectedQuest.Data.Icon != null;
+        }
+
+        if (detailsQuestName != null)
+        {
+            detailsQuestName.text = GetQuestDisplayName(selectedQuest);
+        }
+
+        if (detailsDescription != null)
+        {
+            detailsDescription.text = GetQuestDescription(selectedQuest);
+        }
+
+        if (detailsQuantity != null)
+        {
+            detailsQuantity.text = $"Cần: {selectedQuest.RequiredCount}";
+        }
+
+        if (detailsProgressSlider != null)
+        {
+            detailsProgressSlider.minValue = 0f;
+            detailsProgressSlider.maxValue = 1f;
+            detailsProgressSlider.value = (float)selectedQuest.CurrentCount / selectedQuest.RequiredCount;
+        }
+
+        if (detailsProgressText != null)
+        {
+            detailsProgressText.text = $"{selectedQuest.CurrentCount}/{selectedQuest.RequiredCount}";
+        }
+
+        UpdateRewardRow(detailsRewardSlots, selectedQuest);
+        if (claimButton != null)
+        {
+            claimButton.interactable = selectedQuest.CurrentCount >= selectedQuest.RequiredCount;
+        }
+    }
+
+    private void UpdateRewardRow(QuestRewardRow row, QuestProgress quest)
     {
         if (row == null)
         {
             return;
         }
 
+        UpdateRewardSlot(row.coin, quest.CoinReward, 0);
+        UpdateRewardSlot(row.gem, quest.GemReward, 1);
+        UpdateRewardSlot(row.experience, quest.ExperienceReward, 2);
+    }
+
+    private void UpdateRewardSlot(QuestRewardSlot slot, int amount, int iconIndex)
+    {
+        if (slot == null)
+        {
+            return;
+        }
+
+        if (slot.icon != null && slot.icon.sprite == null &&
+            rewardIcons != null && iconIndex < rewardIcons.Length)
+        {
+            slot.icon.sprite = rewardIcons[iconIndex];
+        }
+
+        if (slot.amountText != null)
+        {
+            slot.amountText.text = amount.ToString();
+        }
+    }
+
+    private static void SetRewardRowActive(QuestRewardRow row, bool isActive)
+    {
         SetRewardSlotActive(row.coin, isActive);
         SetRewardSlotActive(row.gem, isActive);
         SetRewardSlotActive(row.experience, isActive);
@@ -441,123 +583,240 @@ public class QuestEvent : MonoBehaviour
         }
     }
 
-    private TMP_Text CreateRewardAmount(Transform parent, TMP_Text objectiveText, int questIndex, int rewardIndex)
+    private string GetQuestDisplayName(QuestProgress quest)
     {
-        string[] rewardNames = { "Coin", "Gem", "Experience" };
-        string rewardName = rewardNames[rewardIndex];
-        float cellX = rewardStartX + rewardIndex * rewardSpacing;
-        QuestRewardLayout layout = rewardLayouts != null && rewardIndex < rewardLayouts.Length
-            ? rewardLayouts[rewardIndex]
-            : new QuestRewardLayout
-            {
-                iconSize = new Vector2(18f, 18f),
-                iconOffset = new Vector2(-11f, 0f),
-                amountSize = new Vector2(34f, 24f),
-                amountOffset = new Vector2(13f, 0f)
-            };
-        Vector2 cellPosition = new Vector2(cellX, objectiveText.rectTransform.anchoredPosition.y);
-
-        GameObject iconObject = new GameObject(
-            $"Quest_{questIndex + 1}_{rewardName}Icon",
-            typeof(RectTransform),
-            typeof(CanvasRenderer),
-            typeof(Image));
-        RectTransform iconRect = iconObject.GetComponent<RectTransform>();
-        iconRect.SetParent(parent, false);
-        SetRect(iconRect, cellPosition + layout.iconOffset, layout.iconSize);
-
-        Image icon = iconObject.GetComponent<Image>();
-        icon.sprite = rewardIcons != null && rewardIndex < rewardIcons.Length ? rewardIcons[rewardIndex] : null;
-        icon.preserveAspect = true;
-        icon.raycastTarget = false;
-        if (icon.sprite == null)
+        string displayName = quest.Data.QuestName;
+        if (quest.Data.ObjectiveType == QuestObjectiveType.CatchFish)
         {
-            Debug.LogError($"Assign the {rewardName} reward icon on the QuestEvent component.", this);
+            displayName += $" ({GetRarityName(quest.FishRarity)})";
         }
 
-        GameObject amountObject = new GameObject(
-            $"Quest_{questIndex + 1}_{rewardName}Amount",
-            typeof(RectTransform),
-            typeof(CanvasRenderer),
-            typeof(TextMeshProUGUI));
-        RectTransform amountRect = amountObject.GetComponent<RectTransform>();
-        amountRect.SetParent(parent, false);
-        SetRect(amountRect, cellPosition + layout.amountOffset, layout.amountSize);
-
-        TMP_Text amountText = amountObject.GetComponent<TMP_Text>();
-        amountText.font = objectiveText.font;
-        amountText.fontSize = Mathf.Min(objectiveText.fontSize, 16f);
-        amountText.color = objectiveText.color;
-        amountText.alignment = TextAlignmentOptions.MidlineLeft;
-        amountText.raycastTarget = false;
-        return amountText;
+        return displayName;
     }
 
-    private static void SetRect(RectTransform rect, Vector2 position, Vector2 size)
+    private string GetQuestDescription(QuestProgress quest)
     {
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
+        if (!string.IsNullOrWhiteSpace(quest.Data.Description))
+        {
+            return quest.Data.Description;
+        }
+
+        switch (quest.Data.ObjectiveType)
+        {
+            case QuestObjectiveType.CatchFish:
+                return $"Câu đủ cá phẩm {GetRarityName(quest.FishRarity)}.";
+            case QuestObjectiveType.HarvestItem:
+                return $"Thu hoạch {quest.Data.TargetItemId}.";
+            case QuestObjectiveType.SellItem:
+                return $"Bán {quest.Data.TargetItemId}.";
+            default:
+                return "Hoàn thành mục tiêu nhiệm vụ.";
+        }
     }
 
-    private void ShowCurrentQuests()
+    private void OpenDetails(int questIndex)
     {
-        if (questObjectiveTexts == null)
+        if (questIndex < 0 || questIndex >= activeQuests.Count)
         {
             return;
         }
 
-        for (int i = 0; i < questObjectiveTexts.Length; i++)
+        selectedQuest = activeQuests[questIndex];
+        detailsPanelOpen = true;
+        UpdateDetailsPanel();
+    }
+
+    private void CloseDetails()
+    {
+        detailsPanelOpen = false;
+        UpdateDetailsPanel();
+    }
+
+    private void ClaimSelectedQuest()
+    {
+        if (selectedQuest == null || selectedQuest.CurrentCount < selectedQuest.RequiredCount)
         {
-            TMP_Text objectiveText = questObjectiveTexts[i];
-            if (objectiveText == null)
-            {
-                continue;
-            }
-
-            if (i >= activeQuests.Count)
-            {
-                objectiveText.gameObject.SetActive(false);
-                if (questRewardSlots != null && i < questRewardSlots.Length)
-                {
-                    SetRewardRowActive(questRewardSlots[i], false);
-                }
-
-                continue;
-            }
-
-            QuestProgress quest = activeQuests[i];
-            string objective = quest.Data.QuestName;
-            if (quest.Data.ObjectiveType == QuestObjectiveType.CatchFish)
-            {
-                objective += $" ({GetRarityName(quest.FishRarity)})";
-            }
-
-            objectiveText.text = $"{objective}: {quest.CurrentCount}/{quest.RequiredCount}";
-            objectiveText.gameObject.SetActive(true);
-
-            if (rewardDisplays != null && i < rewardDisplays.Length && rewardDisplays[i] != null)
-            {
-                TMP_Text[] amounts = rewardDisplays[i].AmountTexts;
-                if (amounts[0] != null)
-                {
-                    amounts[0].text = quest.CoinReward.ToString();
-                }
-
-                if (amounts[1] != null)
-                {
-                    amounts[1].text = quest.GemReward.ToString();
-                }
-
-                if (amounts[2] != null)
-                {
-                    amounts[2].text = quest.ExperienceReward.ToString();
-                }
-            }
-
+            return;
         }
+
+        if (CoinManager.Instance == null)
+        {
+            Debug.LogError("Quest reward could not be added because no CoinManager exists in the scene.", this);
+            return;
+        }
+
+        CoinManager.Instance.AddCoins(selectedQuest.CoinReward);
+        CoinManager.Instance.AddGems(selectedQuest.GemReward);
+        CoinManager.Instance.AddExperience(selectedQuest.ExperienceReward);
+        RemoveQuest(selectedQuest);
+    }
+
+    private void CancelSelectedQuest()
+    {
+        if (selectedQuest != null)
+        {
+            RemoveQuest(selectedQuest);
+        }
+    }
+
+    private void RemoveQuestAt(int questIndex)
+    {
+        if (questIndex >= 0 && questIndex < activeQuests.Count)
+        {
+            RemoveQuest(activeQuests[questIndex]);
+        }
+    }
+
+    private void RemoveQuest(QuestProgress quest)
+    {
+        int removedIndex = activeQuests.IndexOf(quest);
+        if (removedIndex < 0)
+        {
+            Debug.LogError("Cannot remove a quest that is not active.", this);
+            return;
+        }
+
+        activeQuests.RemoveAt(removedIndex);
+        lastRemovedQuestData = quest.Data;
+        selectedQuest = activeQuests.Count == 0
+            ? null
+            : activeQuests[Mathf.Min(removedIndex, activeQuests.Count - 1)];
+        detailsPanelOpen = selectedQuest != null;
+        UpdateQuestUi();
+        StartSpawnTimerIfNeeded();
+    }
+
+    private void StartSpawnTimerIfNeeded()
+    {
+        if (activeQuests.Count >= GetQuestCapacity())
+        {
+            spawnCountdownActive = false;
+            UpdateSpawnCountdownText();
+            return;
+        }
+
+        if (spawnCoroutine != null)
+        {
+            StopCoroutine(spawnCoroutine);
+        }
+
+        spawnCountdownActive = true;
+        nextQuestSpawnTime = Time.realtimeSinceStartup + Mathf.Max(1f, questSpawnInterval);
+        displayedCountdownSeconds = -1;
+        UpdateSpawnCountdownText();
+        spawnCoroutine = StartCoroutine(SpawnQuestAfterDelay());
+    }
+
+    private void UpdateSpawnCountdownText()
+    {
+        if (spawnCountdownText == null)
+        {
+            return;
+        }
+
+        bool showCountdown = spawnCountdownActive && activeQuests.Count < GetQuestCapacity();
+        if (spawnCountdownText.gameObject.activeSelf != showCountdown)
+        {
+            spawnCountdownText.gameObject.SetActive(showCountdown);
+        }
+
+        if (!showCountdown)
+        {
+            displayedCountdownSeconds = -1;
+            return;
+        }
+
+        int remainingSeconds = Mathf.Max(
+            0,
+            Mathf.CeilToInt(nextQuestSpawnTime - Time.realtimeSinceStartup));
+        if (remainingSeconds == displayedCountdownSeconds)
+        {
+            return;
+        }
+
+        displayedCountdownSeconds = remainingSeconds;
+        spawnCountdownText.text =
+            $"Nhiệm vụ mới sau: {remainingSeconds / 60:00}:{remainingSeconds % 60:00}";
+    }
+
+    private IEnumerator SpawnQuestAfterDelay()
+    {
+        yield return new WaitForSecondsRealtime(Mathf.Max(1f, questSpawnInterval));
+        spawnCoroutine = null;
+        spawnCountdownActive = false;
+        UpdateSpawnCountdownText();
+        if (activeQuests.Count >= GetQuestCapacity())
+        {
+            yield break;
+        }
+
+        QuestData data = GetReplacementQuestData();
+        if (data == null)
+        {
+            Debug.LogWarning("No usable QuestData is available to spawn a new quest.", this);
+            StartSpawnTimerIfNeeded();
+            yield break;
+        }
+
+        QuestProgress newQuest = CreateQuestProgress(data);
+        activeQuests.Add(newQuest);
+        lastRemovedQuestData = null;
+        if (selectedQuest == null)
+        {
+            selectedQuest = newQuest;
+        }
+
+        UpdateQuestUi();
+        StartSpawnTimerIfNeeded();
+    }
+
+    private QuestData GetReplacementQuestData()
+    {
+        List<QuestData> available = new List<QuestData>();
+        List<QuestData> notActive = new List<QuestData>();
+        List<QuestData> notRecentlyRemoved = new List<QuestData>();
+        foreach (QuestData data in questData)
+        {
+            if (data == null || !IsQuestDataUsable(data))
+            {
+                continue;
+            }
+
+            available.Add(data);
+            if (!IsQuestDataActive(data))
+            {
+                notActive.Add(data);
+                if (data != lastRemovedQuestData)
+                {
+                    notRecentlyRemoved.Add(data);
+                }
+            }
+        }
+
+        List<QuestData> candidates = notRecentlyRemoved.Count > 0
+            ? notRecentlyRemoved
+            : notActive.Count > 0
+                ? notActive
+                : available;
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        return candidates[Random.Range(0, candidates.Count)];
+    }
+
+    private bool IsQuestDataActive(QuestData data)
+    {
+        foreach (QuestProgress quest in activeQuests)
+        {
+            if (quest.Data == data)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private string GetRarityName(FishingPuddle.Rarity rarity)
@@ -577,16 +836,52 @@ public class QuestEvent : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (questDeleteButtons == null || deleteButtonHandlers == null)
+        if (spawnCoroutine != null)
+        {
+            StopCoroutine(spawnCoroutine);
+        }
+
+        if (summarySlots != null && summaryButtonHandlers != null)
+        {
+            for (int i = 0; i < summarySlots.Length && i < summaryButtonHandlers.Length; i++)
+            {
+                if (summarySlots[i] != null && summarySlots[i].detailsButton != null &&
+                    summaryButtonHandlers[i] != null)
+                {
+                    summarySlots[i].detailsButton.onClick.RemoveListener(summaryButtonHandlers[i]);
+                }
+            }
+        }
+
+        RemoveButtonHandlers(questDeleteButtons, deleteButtonHandlers);
+        if (claimButton != null && claimButtonHandler != null)
+        {
+            claimButton.onClick.RemoveListener(claimButtonHandler);
+        }
+
+        if (cancelButton != null && cancelButtonHandler != null)
+        {
+            cancelButton.onClick.RemoveListener(cancelButtonHandler);
+        }
+
+        if (closeDetailsButton != null && closeDetailsButtonHandler != null)
+        {
+            closeDetailsButton.onClick.RemoveListener(closeDetailsButtonHandler);
+        }
+    }
+
+    private static void RemoveButtonHandlers(Button[] buttons, UnityAction[] handlers)
+    {
+        if (buttons == null || handlers == null)
         {
             return;
         }
 
-        for (int i = 0; i < questDeleteButtons.Length && i < deleteButtonHandlers.Length; i++)
+        for (int i = 0; i < buttons.Length && i < handlers.Length; i++)
         {
-            if (questDeleteButtons[i] != null && deleteButtonHandlers[i] != null)
+            if (buttons[i] != null && handlers[i] != null)
             {
-                questDeleteButtons[i].onClick.RemoveListener(deleteButtonHandlers[i]);
+                buttons[i].onClick.RemoveListener(handlers[i]);
             }
         }
     }
