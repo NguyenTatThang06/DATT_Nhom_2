@@ -16,28 +16,33 @@ public class MiniGame6Manager : MonoBehaviour
     public GameObject notePrefab;
     public Slider timeSlider;
     public GameObject[] lifeIcons;
+    
+    // ================= THÊM MỚI PHẦN MÀU SẮC =================
+    [Header("Cấu hình màu sắc các nốt (0-5)")]
+    [Tooltip("Nhập size = 6 và điền 6 mã màu tương ứng với 6 nút")]
+    public Color[] noteColors; 
 
     [Header("UI - Summary Panel")]
     public GameObject summaryPanel;
     public TextMeshProUGUI resultText;
 
-    // ================= THÊM MỚI PHẦN ÂM THANH =================
+    // ================= CẬP NHẬT PHẦN ÂM THANH =================
     [Header("Âm thanh & Hiệu ứng (SFX)")]
     [Tooltip("Kéo 2 AudioSource vào đây (1 cái phát nhạc Win, 1 cái phát tiếng bấm nốt)")]
     public AudioSource musicSource; 
     public AudioSource sfxSource;   
 
-    [Header("Âm Thanh Gốc 2 Hàng (Tự Động Pitch 5 Nốt)")]
-    [Tooltip("File âm thanh dùng cho Hàng 1 (Nút 0-4)")]
+    [Header("Âm Thanh Gốc 2 Hàng (Tự Động Pitch 3 Nốt/Hàng)")]
+    [Tooltip("File âm thanh dùng cho Hàng Trái (Nút 0, 1, 2)")]
     public AudioClip row1Clip; 
-    [Tooltip("File âm thanh dùng cho Hàng 2 (Nút 5-9)")]
+    [Tooltip("File âm thanh dùng cho Hàng Phải (Nút 3, 4, 5)")]
     public AudioClip row2Clip; 
 
     [Tooltip("Âm thanh khi bấm sai nốt (Tè tò)")]
     public AudioClip wrongNoteSound;
     
-    // Tần số Pitch chuẩn nhạc lý cho 5 nốt: Đồ (0), Rê (+2), Mi (+4), Pha (+5), Sol (+7 semitones)
-    private readonly float[] notePitches = new float[] { 1.0f, 1.1225f, 1.2599f, 1.3348f, 1.4983f };
+    // Tần số Pitch chuẩn cho 3 nốt: Đồ (0), Rê (+2), Mi (+4 semitones)
+    private readonly float[] notePitches = new float[] { 1.0f, 1.1225f, 1.2599f };
     // ==========================================================
 
     [Header("Tên Scene Nông Trại")]
@@ -75,6 +80,12 @@ public class MiniGame6Manager : MonoBehaviour
             
             TextMeshProUGUI tmpText = noteObj.GetComponentInChildren<TextMeshProUGUI>();
             if (tmpText != null) tmpText.text = noteValue.ToString();
+
+            // Áp dụng màu cho nốt vừa sinh ra
+            if (noteColors != null && noteValue >= 0 && noteValue < noteColors.Length)
+            {
+                spawnedNotes[i].color = noteColors[noteValue];
+            }
         }
         
         ResetTurn();
@@ -94,18 +105,20 @@ public class MiniGame6Manager : MonoBehaviour
         }
     }
 
-    // Hàm tự động tính toán và ép Pitch
+    // Hàm tự động tính toán và ép Pitch cho 2 hàng (Mỗi hàng 3 nốt)
     private void PlayPitchedSound(int buttonID)
     {
         if (sfxSource == null) return;
 
-        // Phím 0-4 dùng clip Hàng 1, phím 5-9 dùng clip Hàng 2
-        AudioClip baseClip = (buttonID < 5) ? row1Clip : row2Clip;
-        int noteIndex = buttonID % 5; // Quy đổi vị trí phím về nốt từ 0 đến 4
+        // Phím 0, 1, 2 dùng clip Hàng Trái. Phím 3, 4, 5 dùng clip Hàng Phải.
+        AudioClip baseClip = (buttonID < 3) ? row1Clip : row2Clip;
+        
+        // Quy đổi id phím (0-5) về vị trí nốt (0-2) trong dải Pitch
+        int noteIndex = buttonID % 3; 
 
         if (baseClip != null)
         {
-            sfxSource.pitch = notePitches[noteIndex]; // Ép cao độ theo nốt nhạc
+            sfxSource.pitch = notePitches[noteIndex]; 
             sfxSource.PlayOneShot(baseClip);
         }
     }
@@ -119,6 +132,7 @@ public class MiniGame6Manager : MonoBehaviour
 
         if (buttonID == currentSheet.noteSequence[currentNoteIndex])
         {
+            // Bấm đúng -> Chuyển thành màu Xanh Lá
             spawnedNotes[currentNoteIndex].color = Color.green;
             currentNoteIndex++;
 
@@ -152,7 +166,20 @@ public class MiniGame6Manager : MonoBehaviour
     {
         currentNoteIndex = 0;
         timeRemaining = currentSheet.timeLimit;
-        foreach (var note in spawnedNotes) note.color = Color.white;
+        
+        // Trả lại màu gốc cho tất cả các nốt (thay vì màu trắng như trước đây)
+        for (int i = 0; i < spawnedNotes.Count; i++)
+        {
+            int noteValue = currentSheet.noteSequence[i];
+            if (noteColors != null && noteValue >= 0 && noteValue < noteColors.Length)
+            {
+                spawnedNotes[i].color = noteColors[noteValue];
+            }
+            else
+            {
+                spawnedNotes[i].color = Color.white; 
+            }
+        }
     }
 
     private void UpdateLivesUI()
