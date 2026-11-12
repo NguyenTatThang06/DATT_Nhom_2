@@ -22,13 +22,17 @@ public class TreeMinigame : MonoBehaviour
         }
     }
 
+
     public void CloseMinigame()
     {
-        gameObject.SetActive(false);
-
-        if (cameraZoom != null)
+        // Zoom camera trở lại
+        if (swipeMinigame != null &&
+            swipeMinigame.cameraZoom != null)
         {
-            cameraZoom.ZoomOut();
+            swipeMinigame.cameraZoom.ZoomOut();
         }
+
+        // Đóng Scene minigame
+        TreeMinigameSession.Close();
     }
 }

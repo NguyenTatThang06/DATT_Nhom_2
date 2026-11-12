@@ -92,17 +92,107 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         feedbackScript.Show(result);
     }
 
+    public void InitializeFromSession()
+    {
+        treeInteract = TreeMinigameSession.CurrentTree;
+
+        if (treeInteract == null)
+        {
+            Debug.LogError("Không tìm thấy cây đang được chặt!");
+            return;
+        }
+
+        // Lấy cây
+        tree = treeInteract.transform;
+
+        // Lấy các thành phần trên cây
+        treeReward = treeInteract.GetComponent<TreeReward>();
+
+        Transform trunk = FindChildRecursive(tree, "Trunk");
+        if (trunk != null)
+        {
+            trunkRenderer = trunk.GetComponent<SpriteRenderer>();
+            trunkAnimator = trunk.GetComponent<Animator>();
+        }
+
+        Transform patchTransform = FindChildRecursive(tree, "Patch");
+        patch = patchTransform != null ? patchTransform.gameObject : null;
+
+        Transform fruitsTransform = FindChildRecursive(tree, "Fruits");
+        fruits = fruitsTransform != null ? fruitsTransform.gameObject : null;
+
+        Transform hitTransform = FindChildRecursive(tree, "HitParticles");
+        hitParticles = hitTransform != null
+            ? hitTransform.GetComponent<ParticleSystem>()
+            : null;
+
+        Transform endTransform = FindChildRecursive(tree, "EndParticles");
+        endParticles = endTransform != null
+            ? endTransform.GetComponent<ParticleSystem>()
+            : null;
+
+        Transform feedbackPoint = FindChildRecursive(tree, "FeedbackSpawnPoint");
+        if (feedbackPoint != null)
+            feedbackSpawnPoint = feedbackPoint;
+
+        // Tìm Camera Zoom
+        cameraZoom = tree.GetComponentInChildren<TreeCameraZoom>(true);
+
+        if (cameraZoom == null && Camera.main != null)
+            cameraZoom = Camera.main.GetComponent<TreeCameraZoom>();
+
+        if (cameraZoom == null)
+            cameraZoom = FindFirstObjectByType<TreeCameraZoom>();
+
+        // Kiểm tra các reference
+        Debug.Log("Đã kết nối cây: " + tree.name);
+        Debug.Log("TreeReward: " + (treeReward != null));
+        Debug.Log("TrunkRenderer: " + (trunkRenderer != null));
+        Debug.Log("TrunkAnimator: " + (trunkAnimator != null));
+        Debug.Log("Patch: " + (patch != null));
+        Debug.Log("Fruits: " + (fruits != null));
+        Debug.Log("HitParticles: " + (hitParticles != null));
+        Debug.Log("EndParticles: " + (endParticles != null));
+        Debug.Log("CameraZoom: " + (cameraZoom != null));
+    }
+
+    private Transform FindChildRecursive(Transform parent, string childName)
+    {
+        foreach (Transform child in parent)
+        {
+            if (child.name == childName)
+                return child;
+
+            Transform result = FindChildRecursive(child, childName);
+
+            if (result != null)
+                return result;
+        }
+
+        return null;
+    }
 
     private void Start()
     {
+        Debug.Log("SWIPE MINIGAME STARTED");
+
+        Debug.Log("CURRENT TREE: " +
+            (TreeMinigameSession.CurrentTree != null
+            ? TreeMinigameSession.CurrentTree.name
+            : "NULL"));
+
         directionImage.gameObject.SetActive(false);
 
-        if (trunkAnimator != null)
-        {
-            trunkAnimator.enabled = false;
-        }
-    }
+        InitializeFromSession();
 
+        if (trunkAnimator != null)
+            trunkAnimator.enabled = false;
+
+        if (cameraZoom != null)
+            cameraZoom.ZoomIn();
+
+        ResetMinigame();
+    }
 
     public void OnPointerDown(PointerEventData eventData)
     {
@@ -309,7 +399,10 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         // → chờ nhạc hết
         yield return new WaitUntil(() => !audioSource.isPlaying);
 
-        treeMinigame.CloseMinigame();
+        if (cameraZoom != null)
+        cameraZoom.ZoomOut();
+
+        TreeMinigameSession.Close();
     }
 
 
@@ -459,5 +552,8 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         trunkRenderer.color = finalColor;
 
         trunkRenderer.gameObject.SetActive(false);
+
+        // Đóng Scene minigame sau khi hoàn tất
+        TreeMinigameSession.Close();
     }
 }

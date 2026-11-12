@@ -4,7 +4,6 @@ using UnityEngine.InputSystem;
 
 public class DoubleTapTree : MonoBehaviour
 {
-    [SerializeField] private TreeMinigame treeMinigame;
     [SerializeField] private TreeInteract treeInteract;
     [SerializeField] private float doubleTapTime = 0.35f;
 
@@ -21,16 +20,12 @@ public class DoubleTapTree : MonoBehaviour
         Vector2 screenPosition;
         bool tapped = false;
 
-        // Cảm ứng điện thoại
         if (Touchscreen.current != null &&
             Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
         {
-            screenPosition =
-                Touchscreen.current.primaryTouch.position.ReadValue();
-
+            screenPosition = Touchscreen.current.primaryTouch.position.ReadValue();
             tapped = true;
         }
-        // Chuột khi test trong Unity
         else if (Mouse.current != null &&
                  Mouse.current.leftButton.wasPressedThisFrame)
         {
@@ -45,10 +40,13 @@ public class DoubleTapTree : MonoBehaviour
         if (Camera.main == null || treeCollider == null)
             return;
 
-        Vector3 worldPosition =
-            Camera.main.ScreenToWorldPoint(screenPosition);
+        Ray ray = Camera.main.ScreenPointToRay(screenPosition);
 
-        Collider2D hit = Physics2D.OverlapPoint(worldPosition);
+        RaycastHit2D hitInfo = Physics2D.GetRayIntersection(ray);
+        Collider2D hit = hitInfo.collider;
+
+        Debug.Log("ĐÃ CLICK - Hit: " + (hit != null ? hit.name : "NULL"));
+        Debug.Log("Tree Collider: " + treeCollider.name);
 
         if (hit != treeCollider)
         {
@@ -56,8 +54,7 @@ public class DoubleTapTree : MonoBehaviour
             return;
         }
 
-        // Không cho chặt lại cây đã hoàn thành
-        if (treeInteract != null && treeInteract.TreeCutDown)
+        if (treeInteract == null || treeInteract.TreeCutDown)
         {
             lastTapTime = -1f;
             return;
@@ -67,11 +64,7 @@ public class DoubleTapTree : MonoBehaviour
             lastTapTime >= 0f)
         {
             lastTapTime = -1f;
-
-            if (treeMinigame != null)
-            {
-                treeMinigame.OpenMinigame();
-            }
+            TreeMinigameSession.Open(treeInteract);
         }
         else
         {
