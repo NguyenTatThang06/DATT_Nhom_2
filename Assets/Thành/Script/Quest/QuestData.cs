@@ -18,6 +18,8 @@ public enum QuestDifficulty
 public class QuestData : ScriptableObject
 {
     [SerializeField] private string questName = "Quest";
+    [SerializeField, TextArea] private string description;
+    [SerializeField] private Sprite icon;
     [SerializeField] private QuestObjectiveType objectiveType;
     [SerializeField] private QuestDifficulty difficulty = QuestDifficulty.Easy;
     [SerializeField] private string targetItemId;
@@ -34,6 +36,8 @@ public class QuestData : ScriptableObject
     [SerializeField] private Vector2Int legendFishCountRange = new Vector2Int(1, 1);
 
     public string QuestName => questName;
+    public string Description => description;
+    public Sprite Icon => icon;
     public QuestObjectiveType ObjectiveType => objectiveType;
     public QuestDifficulty Difficulty => difficulty;
     public string TargetItemId => targetItemId;
