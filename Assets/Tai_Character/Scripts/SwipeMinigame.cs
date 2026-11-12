@@ -25,6 +25,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     private bool isCompleted = false;
     public TreeMinigame treeMinigame;
     public TreeInteract treeInteract;
+    public TreeReward treeReward;
 
     public GameObject feedbackPrefab;
     public Transform feedbackSpawnPoint;
@@ -36,6 +37,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public SpriteRenderer trunkRenderer;
     public Animator trunkAnimator;
     public GameObject patch;
+    public GameObject fruits;
     public TreeCameraZoom cameraZoom;
     public ParticleSystem hitParticles;
     public ParticleSystem endParticles;
@@ -194,6 +196,11 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
                 if (patch != null)
                 {
                     patch.SetActive(false);
+                }
+
+                if (fruits != null)
+                {
+                    fruits.SetActive(false);
                 }
 
                 if (trunkAnimator != null)
@@ -414,6 +421,12 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         if (treeInteract != null)
         {
             treeInteract.TreeIsCutDown();
+        }
+
+        // Thả phần thưởng
+        if (treeReward != null)
+        {
+            treeReward.DropRewards();
         }
 
         // Trunk nằm dưới đất 5 giây

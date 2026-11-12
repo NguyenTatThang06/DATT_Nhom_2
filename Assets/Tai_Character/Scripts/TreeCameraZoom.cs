@@ -1,3 +1,4 @@
+
 using UnityEngine;
 using UnityEngine.InputSystem;
 using System.Collections;
@@ -18,49 +19,62 @@ public class TreeCameraZoom : MonoBehaviour
     private float normalSize;
 
     private Coroutine zoomCoroutine;
+    private CameraController2D cameraController;
 
     private void Start()
     {
-        normalPosition = mainCamera.transform.position;
-        normalSize = mainCamera.orthographicSize;
+        if (mainCamera == null) return;
+
+        cameraController = mainCamera.GetComponent<CameraController2D>();
     }
 
     private void Update()
     {
+        if (Keyboard.current == null) return;
+
         if (Keyboard.current.zKey.wasPressedThisFrame)
-        {
             ZoomIn();
-        }
 
         if (Keyboard.current.xKey.wasPressedThisFrame)
-        {
             ZoomOut();
-        }
     }
 
     public void ZoomIn()
     {
+        if (mainCamera == null || zoomPoint == null) return;
+
+        // Lưu vị trí và zoom hiện tại của camera chính
+        normalPosition = mainCamera.transform.position;
+        normalSize = mainCamera.orthographicSize;
+
+        // Tạm khóa camera chính
+        if (cameraController != null)
+            cameraController.enabled = false;
+
         if (zoomCoroutine != null)
             StopCoroutine(zoomCoroutine);
 
-        zoomCoroutine = StartCoroutine(MoveCamera(
-            zoomPoint.position,
-            zoomSize
-        ));
+        zoomCoroutine = StartCoroutine(
+            MoveCamera(zoomPoint.position, zoomSize, false)
+        );
     }
 
     public void ZoomOut()
     {
+        if (mainCamera == null) return;
+
         if (zoomCoroutine != null)
             StopCoroutine(zoomCoroutine);
 
-        zoomCoroutine = StartCoroutine(MoveCamera(
-            normalPosition,
-            normalSize
-        ));
+        zoomCoroutine = StartCoroutine(
+            MoveCamera(normalPosition, normalSize, true)
+        );
     }
 
-    private IEnumerator MoveCamera(Vector3 targetPosition, float targetSize)
+    private IEnumerator MoveCamera(
+        Vector3 targetPosition,
+        float targetSize,
+        bool restoreController)
     {
         Vector3 startPosition = mainCamera.transform.position;
         float startSize = mainCamera.orthographicSize;
@@ -73,8 +87,9 @@ public class TreeCameraZoom : MonoBehaviour
         {
             time += Time.deltaTime;
 
-            float t = time / zoomDuration;
-            t = Mathf.SmoothStep(0f, 1f, t);
+            float t = Mathf.SmoothStep(
+                0f, 1f, Mathf.Clamp01(time / zoomDuration)
+            );
 
             mainCamera.transform.position =
                 Vector3.Lerp(startPosition, targetPosition, t);
@@ -87,5 +102,12 @@ public class TreeCameraZoom : MonoBehaviour
 
         mainCamera.transform.position = targetPosition;
         mainCamera.orthographicSize = targetSize;
+
+        if (restoreController && cameraController != null)
+        {
+            cameraController.enabled = true;
+        }
+
+        zoomCoroutine = null;
     }
 }
