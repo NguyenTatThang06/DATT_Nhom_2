@@ -7,11 +7,11 @@ public class InventoryDetailUI : MonoBehaviour
     public static InventoryDetailUI Instance { get; private set; }
 
     [Header("UI Components (Panel Chi Tiết Bên Phải)")]
-    public Image itemIconImage;            // Ô vuông trắng chứa ảnh icon
-    public TextMeshProUGUI itemNameText;        // Text 1 (Tên item)
-    public TextMeshProUGUI itemDescriptionText; // Text 2 (Mô tả)
-    public Button actionButton;                 // Nút bấm bên dưới
-    public TextMeshProUGUI actionButtonText;    // Chữ trên nút bấm
+    public Image itemIconImage;                 
+    public TextMeshProUGUI itemNameText;        
+    public TextMeshProUGUI itemDescriptionText; 
+    public Button actionButton;                 
+    public TextMeshProUGUI actionButtonText;    
 
     private ItemData currentSelectedItem;
 
@@ -21,7 +21,6 @@ public class InventoryDetailUI : MonoBehaviour
         else Destroy(gameObject);
     }
 
-    // Hàm nhận thông tin và hiển thị lên Panel bên phải
     public void ShowDetail(ItemData item)
     {
         if (item == null) return;
@@ -39,7 +38,7 @@ public class InventoryDetailUI : MonoBehaviour
         if (itemDescriptionText != null) 
             itemDescriptionText.text = string.IsNullOrEmpty(item.description) ? "Không có mô tả." : item.description;
 
-        // 3. Đổi chữ và gán sự kiện cho Nút bấm dựa theo loại Item
+        // 3. Nút bấm
         if (actionButton != null)
         {
             actionButton.gameObject.SetActive(true);
@@ -58,11 +57,27 @@ public class InventoryDetailUI : MonoBehaviour
         }
     }
 
+    // (MỚI) Hàm dọn dẹp UI khi kho rỗng hoặc vừa đổi Tab
+    public void ClearDetail()
+    {
+        currentSelectedItem = null;
+        
+        if (itemIconImage != null) 
+        {
+            itemIconImage.sprite = null;
+            itemIconImage.gameObject.SetActive(false); 
+        }
+
+        if (itemNameText != null) itemNameText.text = "Túi rỗng";
+        if (itemDescriptionText != null) itemDescriptionText.text = "Chưa có vật phẩm nào.";
+        
+        if (actionButton != null) actionButton.gameObject.SetActive(false); 
+    }
+
     private void OnPlantButtonClicked()
     {
         if (currentSelectedItem == null) return;
         Debug.Log($"[Detail] Chuẩn bị gieo hạt: {currentSelectedItem.itemName}");
-        // Chuyển tool sang gieo hạt hoặc đóng kho để gieo
     }
 
     private void OnUseButtonClicked()

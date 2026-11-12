@@ -74,4 +74,11 @@ public class SlotUI : MonoBehaviour
             }
         }
     }
+
+    public Image highlightImage; // Kéo viền chọn vào đây trong Inspector
+
+public void SetHighlight(bool isSelected)
+{
+    if (highlightImage != null) highlightImage.gameObject.SetActive(isSelected);
+}
 }
