@@ -21,6 +21,12 @@ public class RhythmNoteData
     [Min(0f)] public float hitTime = 2.5f;
     [Range(0, 3)] public int lane = 0;
 
+    [Header("MIDI Pitch")]
+    [Tooltip("Số MIDI xác định cao độ chính xác của nốt. Ví dụ C4 = 60, E5 = 76.")]
+    [Range(0, 127)] public int midiNote = 60;
+    [Tooltip("Tên nốt để dễ kiểm tra trong dữ liệu, ví dụ E5. Không bắt buộc cho gameplay.")]
+    public string noteName = "C4";
+
     [Header("Long Note")]
     [Tooltip("Bật true để note trở thành note dài.")]
     public bool isLongNote = false;

@@ -23,6 +23,18 @@ private bool returnToFarmStarted = false;
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private RhythmBeatmap beatmap;
 
+    [Header("Note Hit Sounds")]
+    [Tooltip("AudioSource riêng để phát tiếng nốt khi người chơi thu thập Note. Không dùng AudioSource nhạc nền.")]
+    [SerializeField] private AudioSource noteAudioSource;
+    [Tooltip("Âm thanh dự phòng nếu chưa gán âm thanh riêng cho từng làn.")]
+    [SerializeField] private AudioClip defaultNoteHitClip;
+    [Tooltip("Âm thanh cho từng làn: Element 0 = Lane 0, Element 1 = Lane 1, Element 2 = Lane 2, Element 3 = Lane 3. Có thể để trống và dùng Default Note Hit Clip.")]
+    [SerializeField] private AudioClip[] laneNoteHitClips = new AudioClip[LaneCount];
+    [Tooltip("Âm thanh Piano theo cao độ MIDI. Mỗi phần tử gồm MIDI Note Number và AudioClip tương ứng. Nếu không có clip đúng cao độ, game sẽ dùng âm thanh theo Lane hoặc Default Note Hit Clip.")]
+    [SerializeField] private MidiNoteHitClip[] midiNoteHitClips = new MidiNoteHitClip[0];
+    [SerializeField, Range(0f, 1f)] private float noteHitVolume = 0.8f;
+    [SerializeField] private bool playNoteHitSounds = true;
+
     [Header("UI References")]
     [SerializeField] private RectTransform laneArea;
     [SerializeField] private RectTransform notePrefab;
@@ -99,7 +111,9 @@ private bool returnToFarmStarted = false;
     [Tooltip("Màu giúp phân biệt long note với note thường.")]
     [SerializeField] private Color longNoteColor = new Color(0.35f, 0.9f, 1f, 1f);
     [Header("Random Lane Pattern")]
-    [Tooltip("Không thay đổi hitTime trong JSON; chỉ xáo trộn làn mỗi lượt.")]
+    [Tooltip("Bật để giữ cách random làn như trước. Tắt nếu lane trong Beatmap JSON đã được sắp theo cao độ/giai điệu và cần giữ nguyên.")]
+    [SerializeField] private bool randomizeNoteLanesEachRound = false;
+    [Tooltip("Không thay đổi hitTime trong JSON; chỉ xáo trộn làn mỗi lượt khi Randomize Note Lanes Each Round được bật.")]
     [SerializeField, Min(1)] private int maxSameLaneInRow = 2;
     [Tooltip("0 = mẫu mới ngẫu nhiên mỗi lượt. Số khác 0 = chuỗi có thể tái tạo để kiểm thử.")]
     [SerializeField] private int randomSeed = 0;
@@ -107,10 +121,19 @@ private bool returnToFarmStarted = false;
     [SerializeField, Min(0f)] private float closeNoteGapThreshold = 0.55f;
     [SerializeField, Range(1, 3)] private int maxLaneJumpForCloseNotes = 1;
 
+    [System.Serializable]
+    private class MidiNoteHitClip
+    {
+        [Range(0, 127)] public int midiNote = 60;
+        public AudioClip audioClip;
+    }
+
     private class ActiveNote
     {
         public RectTransform rect;
         public int lane;
+        public int midiNote;
+        public string noteName;
         public float hitTime;
         public bool isLongNote;
         public float duration;
@@ -162,6 +185,20 @@ private bool returnToFarmStarted = false;
 
         if (noteBreakEffect == null)
             noteBreakEffect = GetComponent<NoteBreakEffectUI>();
+
+        // Tạo AudioSource riêng cho tiếng Note nếu Inspector chưa gán.
+        // AudioSource này không thay thế hoặc chỉnh sửa AudioSource nhạc nền.
+        if (noteAudioSource == null)
+            noteAudioSource = gameObject.AddComponent<AudioSource>();
+
+        if (noteAudioSource != null)
+        {
+            noteAudioSource.playOnAwake = false;
+            noteAudioSource.loop = false;
+            noteAudioSource.spatialBlend = 0f;
+            noteAudioSource.dopplerLevel = 0f;
+            noteAudioSource.volume = 1f;
+        }
     }
 
     private void Start()
@@ -343,6 +380,8 @@ private bool returnToFarmStarted = false;
             {
                 hitTime = sourceNote.hitTime,
                 lane = Mathf.Clamp(sourceNote.lane, 0, LaneCount - 1),
+                midiNote = Mathf.Clamp(sourceNote.midiNote, 0, 127),
+                noteName = sourceNote.noteName,
                 isLongNote = sourceNote.isLongNote,
                 duration = sourceNote.duration > 0f
                     ? sourceNote.duration
@@ -353,7 +392,7 @@ private bool returnToFarmStarted = false;
         loadedNotes.Sort((a, b) => a.hitTime.CompareTo(b.hitTime));
         orderedNotes = loadedNotes;
 
-        Debug.Log($"RhythmGameManager: Đã nạp {orderedNotes.Count} nốt cho bài nhạc dài {beatmap.musicClip.length:0.00} giây.");
+        Debug.Log($"RhythmGameManager: Đã nạp {orderedNotes.Count} nốt (có dữ liệu cao độ MIDI) cho bài nhạc dài {beatmap.musicClip.length:0.00} giây.");
         return true;
     }
 
@@ -366,6 +405,8 @@ private bool returnToFarmStarted = false;
         }
 
         audioSource.Stop();
+        if (noteAudioSource != null)
+            noteAudioSource.Stop();
         ClearActiveNotes();
         audioSource.clip = beatmap.musicClip;
 
@@ -388,7 +429,10 @@ private bool returnToFarmStarted = false;
             return;
         }
 
-        RandomizeNoteLanes();
+        // Giữ nguyên hành vi random làn hiện tại nếu tùy chọn được bật.
+        // Khi muốn các làn đại diện cho cao độ cố định trong giai điệu, tắt tùy chọn này.
+        if (randomizeNoteLanesEachRound)
+            RandomizeNoteLanes();
 
         currentLane = Mathf.Clamp(startingLane, 0, LaneCount - 1);
         score = 0;
@@ -655,6 +699,8 @@ private bool returnToFarmStarted = false;
             {
                 rect = noteRect,
                 lane = lane,
+                midiNote = data.midiNote,
+                noteName = data.noteName,
                 hitTime = data.hitTime,
                 isLongNote = isLongNote,
                 duration = duration,
@@ -811,6 +857,9 @@ private bool returnToFarmStarted = false;
             {
                 if (note.isLongNote)
                 {
+                    // Phát một nốt âm thanh khi người chơi bắt đầu giữ Long Note.
+                    PlayNoteHitSound(note.midiNote, note.lane);
+
                     note.isCollected = true;
                     note.collectionStartTime = songTime;
                     note.collectionEndTime = songTime + note.duration;
@@ -837,6 +886,9 @@ private bool returnToFarmStarted = false;
 
                     continue;
                 }
+
+                // Chỉ phát âm thanh khi Note được thu thập thành công.
+                PlayNoteHitSound(note.midiNote, note.lane);
 
                 if (noteBreakEffect != null)
                     noteBreakEffect.Play(note.rect);
@@ -874,6 +926,49 @@ private bool returnToFarmStarted = false;
             Destroy(note.rect.gameObject);
             activeNotes.RemoveAt(i);
         }
+    }
+
+    private void PlayNoteHitSound(int midiNote, int lane)
+    {
+        if (!playNoteHitSounds || noteAudioSource == null)
+            return;
+
+        AudioClip clipToPlay = null;
+
+        // Ưu tiên cao nhất: âm thanh đúng cao độ MIDI của Note.
+        if (midiNoteHitClips != null)
+        {
+            for (int i = 0; i < midiNoteHitClips.Length; i++)
+            {
+                MidiNoteHitClip entry = midiNoteHitClips[i];
+                if (entry != null && entry.audioClip != null && entry.midiNote == midiNote)
+                {
+                    clipToPlay = entry.audioClip;
+                    break;
+                }
+            }
+        }
+
+        // Nếu chưa có clip đúng cao độ, dùng âm thanh riêng của Lane như hệ thống cũ.
+        if (clipToPlay == null &&
+            laneNoteHitClips != null &&
+            lane >= 0 &&
+            lane < laneNoteHitClips.Length)
+        {
+            clipToPlay = laneNoteHitClips[lane];
+        }
+
+        // Cuối cùng mới dùng âm thanh dự phòng.
+        if (clipToPlay == null)
+            clipToPlay = defaultNoteHitClip;
+
+        if (clipToPlay == null)
+            return;
+
+        noteAudioSource.PlayOneShot(
+            clipToPlay,
+            Mathf.Clamp01(noteHitVolume)
+        );
     }
 
     private void UpdateLongNoteScoreTick(ActiveNote note, float songTime)
@@ -1162,6 +1257,8 @@ private bool returnToFarmStarted = false;
         gameStarted = false;
         countdownRunning = false;
         audioSource.Stop();
+        if (noteAudioSource != null)
+            noteAudioSource.Stop();
         if (countdownText != null)
             countdownText.gameObject.SetActive(false);
         if (startPromptButton != null)
