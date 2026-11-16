@@ -1,229 +1,361 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 using TMPro;
 
 public class MiniGame6Manager : MonoBehaviour
 {
-    [Header("Dữ liệu Bản Phổ")]
+    [Header("Dữ liệu Rhythm")]
     public List<MusicSheetData> availableSheets;
-    private MusicSheetData currentSheet;
-
     [Header("UI - Top Panel")]
     public Transform noteContainer;
     public GameObject notePrefab;
-    public Slider timeSlider;
+    public UnityEngine.UI.Slider timeSlider;
     public GameObject[] lifeIcons;
-    
-    // ================= THÊM MỚI PHẦN MÀU SẮC =================
-    [Header("Cấu hình màu sắc các nốt (0-5)")]
-    [Tooltip("Nhập size = 6 và điền 6 mã màu tương ứng với 6 nút")]
-    public Color[] noteColors; 
-
+    public Color[] noteColors;
     [Header("UI - Summary Panel")]
     public GameObject summaryPanel;
     public TextMeshProUGUI resultText;
-
-    // ================= CẬP NHẬT PHẦN ÂM THANH =================
-    [Header("Âm thanh & Hiệu ứng (SFX)")]
-    [Tooltip("Kéo 2 AudioSource vào đây (1 cái phát nhạc Win, 1 cái phát tiếng bấm nốt)")]
-    public AudioSource musicSource; 
-    public AudioSource sfxSource;   
-
-    [Header("Âm Thanh Gốc 2 Hàng (Tự Động Pitch 3 Nốt/Hàng)")]
-    [Tooltip("File âm thanh dùng cho Hàng Trái (Nút 0, 1, 2)")]
-    public AudioClip row1Clip; 
-    [Tooltip("File âm thanh dùng cho Hàng Phải (Nút 3, 4, 5)")]
-    public AudioClip row2Clip; 
-
-    [Tooltip("Âm thanh khi bấm sai nốt (Tè tò)")]
+    [Header("Âm thanh")]
+    public AudioSource musicSource;
+    public AudioSource sfxSource;
+    // Retained for serialization. Tuned clips now come from MusicSheetData.
+    public AudioClip row1Clip;
+    public AudioClip row2Clip;
     public AudioClip wrongNoteSound;
-    
-    // Tần số Pitch chuẩn cho 3 nốt: Đồ (0), Rê (+2), Mi (+4 semitones)
-    private readonly float[] notePitches = new float[] { 1.0f, 1.1225f, 1.2599f };
-    // ==========================================================
-
-    [Header("Tên Scene Nông Trại")]
     public string farmSceneName = "Farm_Scene";
 
-    private List<Image> spawnedNotes = new List<Image>();
-    private int currentNoteIndex = 0;
-    private int currentLives = 3;
-    private float timeRemaining;
-    private bool isGameActive = false;
+    private MusicSheetData currentSheet;
+    private RhythmAttempt attempt;
+    private int segmentIndex;
+    private bool completed, returning, suspended, initialized;
+    private bool applicationPaused, applicationUnfocused;
+    private AudioSource countInSource;
+    private readonly List<UnityEngine.UI.Image> spawnedNotes = new List<UnityEngine.UI.Image>();
+    private TextMeshProUGUI statusText, feedbackText;
+    private RectTransform cursor;
+    private string transitionText = "Sẵn sàng";
+    private double feedbackUntil;
+    public int SegmentIndex => segmentIndex;
+    public RhythmAttempt CurrentAttempt => attempt;
+    public bool Completed => completed;
+
+    private void Awake()
+    {
+        // targetAnimalID belongs to the caller and must survive the scene change.
+        Minigame6Bridge.lastGame6Result = false;
+        Minigame6Bridge.isReturningFromGame6 = false;
+    }
 
     private void Start()
     {
-        summaryPanel.SetActive(false);
-        LoadRandomSheet();
+        if (summaryPanel) summaryPanel.SetActive(false);
+        if (lifeIcons != null) foreach (var icon in lifeIcons) if (icon) icon.SetActive(false);
+        var valid = new List<MusicSheetData>();
+        if (availableSheets != null)
+            foreach (var sheet in availableSheets)
+                if (RhythmAttempt.Validate(sheet, out _)) valid.Add(sheet);
+        if (valid.Count == 0 || !noteContainer || !notePrefab || !musicSource || !sfxSource)
+        {
+            Debug.LogError("Minigame 6: missing valid rhythm sheet or scene references.", this);
+            ShowSummary("Chưa cấu hình bản nhạc rhythm.\nVui lòng kiểm tra MusicSheetData.");
+            return;
+        }
+        currentSheet = valid[Random.Range(0, valid.Count)];
+        ConfigureSource(musicSource);
+        ConfigureSource(sfxSource);
+        countInSource = gameObject.AddComponent<AudioSource>();
+        ConfigureSource(countInSource);
+        countInSource.outputAudioMixerGroup = musicSource.outputAudioMixerGroup;
+        countInSource.volume = musicSource.volume;
+        var layout = noteContainer.GetComponent<UnityEngine.UI.LayoutGroup>();
+        if (layout) layout.enabled = false;
+        statusText = MakeText("RhythmStatus", noteContainer, new Vector2(0.5f, 0.70f), new Vector2(1400, 60), 36);
+        feedbackText = MakeText("RhythmFeedback", noteContainer, new Vector2(0.5f, 0.30f), new Vector2(1400, 50), 30);
+        cursor = new GameObject("BeatCursor", typeof(RectTransform), typeof(UnityEngine.UI.Image)).GetComponent<RectTransform>();
+        cursor.SetParent(noteContainer, false);
+        cursor.sizeDelta = new Vector2(5, 100);
+        var cursorImage = cursor.GetComponent<UnityEngine.UI.Image>();
+        cursorImage.color = new Color(0.25f, 0.15f, 0.07f, 0.85f);
+        cursorImage.raycastTarget = false;
+        if (timeSlider) { timeSlider.minValue = 0; timeSlider.maxValue = 1; timeSlider.interactable = false; }
+        initialized = true;
+        BeginSegment();
     }
 
-    private void LoadRandomSheet()
+    private static void ConfigureSource(AudioSource source)
     {
-        if (availableSheets.Count == 0) return;
-        currentSheet = availableSheets[Random.Range(0, availableSheets.Count)];
-        
-        timeRemaining = currentSheet.timeLimit;
-        if (timeSlider) timeSlider.maxValue = currentSheet.timeLimit;
+        source.Stop(); source.playOnAwake = false; source.loop = false;
+        source.pitch = 1; source.spatialBlend = 0; source.dopplerLevel = 0;
+        source.priority = 16;
+    }
 
-        foreach (Transform child in noteContainer) Destroy(child.gameObject);
-        spawnedNotes.Clear();
+    
+    private void BeginSegment(
+        bool keepPlaying = false,
+        double continuedStartDsp = 0)
+    {
+        bool continuous = currentSheet.useFullSongClip && keepPlaying;
 
-        for (int i = 0; i < currentSheet.noteSequence.Length; i++)
+        if (!continuous)
+            StopAudio();
+
+        var segment = currentSheet.segments[segmentIndex];
+        double secondsPerBeat = 60.0 / currentSheet.bpm;
+        double start;
+
+        if (continuous)
         {
-            GameObject noteObj = Instantiate(notePrefab, noteContainer);
-            spawnedNotes.Add(noteObj.GetComponent<Image>());
+            // Nhạc vẫn đang chạy, giữ nguyên đồng hồ DSP.
+            start = continuedStartDsp;
+        }
+        else
+        {
+            double countStart = AudioSettings.dspTime + 0.20;
+            start = countStart +
+                    currentSheet.countInBeats * secondsPerBeat;
 
-            int noteValue = currentSheet.noteSequence[i];
-            
-            TextMeshProUGUI tmpText = noteObj.GetComponentInChildren<TextMeshProUGUI>();
-            if (tmpText != null) tmpText.text = noteValue.ToString();
+            // Chỉ phát count-in nếu clip khớp BPM.
+            bool validCountIn = currentSheet.countInClip &&
+                System.Math.Abs(currentSheet.countInClip.length -
+                currentSheet.countInBeats * secondsPerBeat) <= 0.02;
 
-            // Áp dụng màu cho nốt vừa sinh ra
-            if (noteColors != null && noteValue >= 0 && noteValue < noteColors.Length)
+            if (validCountIn)
             {
-                spawnedNotes[i].color = noteColors[noteValue];
+                countInSource.clip = currentSheet.countInClip;
+                countInSource.PlayScheduled(countStart);
+                countInSource.SetScheduledEndTime(start);
+            }
+
+            if (currentSheet.useFullSongClip)
+            {
+                AudioClip clip = currentSheet.fullSongClip;
+                musicSource.clip = clip;
+
+                double position =
+                    currentSheet.songStartSeconds +
+                    segment.startBeat * secondsPerBeat;
+
+                int sample = Mathf.Clamp(
+                    Mathf.RoundToInt((float)(position * clip.frequency)),
+                    0, clip.samples - 1);
+
+                musicSource.timeSamples = sample;
+                musicSource.PlayScheduled(start);
+
+                // Lên lịch kết thúc ở cuối phần nhạc đã chọn.
+                var last = currentSheet.segments[
+                    currentSheet.segments.Length - 1];
+
+                double remainingBeats =
+                    last.startBeat + last.lengthBeats -
+                    segment.startBeat;
+
+                musicSource.SetScheduledEndTime(
+                    start + remainingBeats * secondsPerBeat);
+            }
+            else
+            {
+                musicSource.clip = segment.backingClip;
+                musicSource.PlayScheduled(start);
+                musicSource.SetScheduledEndTime(
+                    start + segment.lengthBeats * secondsPerBeat);
             }
         }
-        
-        ResetTurn();
-        isGameActive = true;
+
+        attempt = new RhythmAttempt(
+            segment, currentSheet.bpm, start);
+
+        // Giữ và cập nhật giao diện bản phổ.
+        foreach (var note in spawnedNotes)
+            if (note) Destroy(note.gameObject);
+
+        spawnedNotes.Clear();
+
+        foreach (var note in segment.notes)
+        {
+            var obj = Instantiate(notePrefab, noteContainer);
+            var rect = obj.GetComponent<RectTransform>();
+
+            rect.anchorMin = rect.anchorMax =
+                new Vector2(
+                    BeatX(note.beatOffset / segment.lengthBeats),
+                    0.5f);
+
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(76, 76);
+
+            var img = obj.GetComponent<UnityEngine.UI.Image>();
+            img.color = NoteColor(note.noteID);
+            img.raycastTarget = false;
+            spawnedNotes.Add(img);
+
+            var label = MakeText(
+                "NoteID", obj.transform,
+                new Vector2(0.5f, 0.5f),
+                new Vector2(65, 50), 28);
+
+            label.text = note.noteID.ToString();
+            label.color = Color.black;
+        }
+
+        cursor.SetAsLastSibling();
+
+        feedbackText.text =
+            $"Chạm đúng màu khi vạch tới nốt • " +
+            $"Perfect ±{RhythmAttempt.PerfectWindow:0.00}s • " +
+            $"Good ±{RhythmAttempt.GoodWindow:0.00}s";
+
+        feedbackUntil = start;
+        UpdateVisuals(AudioSettings.dspTime);
     }
+
+
+    private static float BeatX(float fraction) => Mathf.Lerp(0.16f, 0.84f, Mathf.Clamp01(fraction));
+    private Color NoteColor(int id) => noteColors != null && noteColors.Length > id ? noteColors[id] : Color.white;
 
     private void Update()
     {
-        if (!isGameActive) return;
-
-        timeRemaining -= Time.deltaTime;
-        if (timeSlider) timeSlider.value = timeRemaining;
-
-        if (timeRemaining <= 0)
+        if (!initialized || completed || returning || suspended || attempt == null) return;
+        double now = AudioSettings.dspTime;
+        bool wasFailed = attempt.Failed;
+        var boundary = attempt.Tick(now);
+        if (!wasFailed && attempt.Failed) ShowMiss("Bỏ lỡ nốt");
+        
+        if (boundary != RhythmAttempt.Boundary.Waiting)
         {
-            TakeDamage("Hết giờ!");
+            if (boundary == RhythmAttempt.Boundary.Passed)
+            {
+                double nextStart = attempt.EndDsp;
+                segmentIndex++;
+
+                if (segmentIndex == currentSheet.segments.Length)
+                {
+                    CompleteSong();
+                    return;
+                }
+
+                transitionText = "Hoàn thành đoạn trước!";
+
+                // Full Song: không dừng nhạc, không đếm nhịp lại.
+                // Nhạc cũ: vẫn sử dụng cơ chế chuyển đoạn cũ.
+                BeginSegment(
+                    currentSheet.useFullSongClip,
+                    nextStart);
+            }
+            else
+            {
+                transitionText = "Thử lại đoạn này";
+
+                // Thất bại: đếm nhịp và phát lại đoạn hiện tại.
+                BeginSegment();
+            }
+
+            return;
         }
+
+        UpdateVisuals(now);
     }
 
-    // Hàm tự động tính toán và ép Pitch cho 2 hàng (Mỗi hàng 3 nốt)
-    private void PlayPitchedSound(int buttonID)
+    private void UpdateVisuals(double now)
     {
-        if (sfxSource == null) return;
-
-        // Phím 0, 1, 2 dùng clip Hàng Trái. Phím 3, 4, 5 dùng clip Hàng Phải.
-        AudioClip baseClip = (buttonID < 3) ? row1Clip : row2Clip;
-        
-        // Quy đổi id phím (0-5) về vị trí nốt (0-2) trong dải Pitch
-        int noteIndex = buttonID % 3; 
-
-        if (baseClip != null)
+        float progress = (float)((now - attempt.StartDsp) / (attempt.EndDsp - attempt.StartDsp));
+        cursor.anchorMin = cursor.anchorMax = new Vector2(BeatX(progress), 0.5f);
+        cursor.anchoredPosition = Vector2.zero;
+        if (timeSlider) timeSlider.value = Mathf.Clamp01(progress);
+        string prefix = $"Đoạn {segmentIndex + 1}/{currentSheet.segments.Length}";
+        if (now < attempt.StartDsp)
         {
-            sfxSource.pitch = notePitches[noteIndex]; 
-            sfxSource.PlayOneShot(baseClip);
+            int remaining = Mathf.Clamp(Mathf.CeilToInt((float)((attempt.StartDsp - now) / attempt.SecondsPerBeat)), 1, currentSheet.countInBeats);
+            statusText.text = $"{prefix} • {transitionText} • {remaining}";
         }
+        else statusText.text = attempt.Failed ? $"{prefix} • Chờ hết đoạn để thử lại" : $"{prefix} • Biểu diễn!";
+        if (now > feedbackUntil && !attempt.Failed) feedbackText.text = "Chạm khi vạch tới nốt";
     }
 
     public void OnInputButtonPressed(int buttonID)
     {
-        if (!isGameActive) return;
-
-        // PHÁT ÂM THANH NỐT NHẠC
-        PlayPitchedSound(buttonID);
-
-        if (buttonID == currentSheet.noteSequence[currentNoteIndex])
-        {
-            // Bấm đúng -> Chuyển thành màu Xanh Lá
-            spawnedNotes[currentNoteIndex].color = Color.green;
-            currentNoteIndex++;
-
-            if (currentNoteIndex >= currentSheet.noteSequence.Length)
-            {
-                StartCoroutine(WinSequenceCoroutine());
-            }
-        }
-        else
-        {
-            // PHÁT ÂM THANH BẤM SAI
-            if (sfxSource != null && wrongNoteSound != null)
-            {
-                sfxSource.pitch = 1.0f; // Trả pitch về mặc định trước khi phát tiếng sai
-                sfxSource.PlayOneShot(wrongNoteSound);
-            }
-            TakeDamage("Bấm sai nốt!");
-        }
+        if (!initialized || completed || returning || suspended || attempt == null || buttonID < 0 || buttonID > 5) return;
+        double now = AudioSettings.dspTime;
+        int index = attempt.NextNote;
+        var judgment = attempt.Hit(buttonID, now);
+        if (judgment == RhythmAttempt.Judgment.Ignored) return;
+        // Fixed-pitch samples: overlapping notes never retune a previous voice.
+        sfxSource.PlayOneShot(currentSheet.performanceNotes[buttonID], 0.85f);
+        if (judgment == RhythmAttempt.Judgment.Miss) { ShowMiss("Sai nốt hoặc sai nhịp"); return; }
+        spawnedNotes[index].color = Color.Lerp(NoteColor(buttonID), Color.white, 0.65f);
+        spawnedNotes[index].transform.localScale = Vector3.one * 0.85f;
+        feedbackText.text = judgment == RhythmAttempt.Judgment.Perfect ? "Perfect!" : "Good!";
+        feedbackUntil = now + 0.45;
     }
 
-    private void TakeDamage(string reason)
+    private void ShowMiss(string reason)
     {
-        currentLives--;
-        UpdateLivesUI();
-
-        if (currentLives <= 0) LoseGame();
-        else ResetTurn();
+        feedbackText.text = $"Miss • {reason} • Nhạc sẽ phát hết đoạn";
+        if (attempt.NextNote < spawnedNotes.Count) spawnedNotes[attempt.NextNote].color = Color.gray;
     }
 
-    private void ResetTurn()
+    private void CompleteSong()
     {
-        currentNoteIndex = 0;
-        timeRemaining = currentSheet.timeLimit;
-        
-        // Trả lại màu gốc cho tất cả các nốt (thay vì màu trắng như trước đây)
-        for (int i = 0; i < spawnedNotes.Count; i++)
-        {
-            int noteValue = currentSheet.noteSequence[i];
-            if (noteColors != null && noteValue >= 0 && noteValue < noteColors.Length)
-            {
-                spawnedNotes[i].color = noteColors[noteValue];
-            }
-            else
-            {
-                spawnedNotes[i].color = Color.white; 
-            }
-        }
-    }
-
-    private void UpdateLivesUI()
-    {
-        for (int i = 0; i < lifeIcons.Length; i++)
-        {
-            lifeIcons[i].SetActive(i < currentLives);
-        }
-    }
-
-    private IEnumerator WinSequenceCoroutine()
-    {
-        isGameActive = false; 
-        Minigame6Bridge.lastGame6Result = true; 
-        
-        if (currentSheet.victoryMusic != null && musicSource != null)
-        {
-            musicSource.PlayOneShot(currentSheet.victoryMusic);
-            yield return new WaitForSeconds(currentSheet.victoryMusic.length);
-        }
-        else
-        {
-            yield return new WaitForSeconds(2f);
-        }
-
-        ShowSummary("VƯỢT QUA STRESS!\nVật nuôi được tăng tốc sản xuất.");
-    }
-
-    private void LoseGame()
-    {
-        isGameActive = false; 
-        Minigame6Bridge.lastGame6Result = false; 
-        ShowSummary("THẤT BẠI!\nVật nuôi đang rơi vào trầm cảm...");
+        if (completed) return;
+        completed = true;
+        StopAudio();
+        Minigame6Bridge.lastGame6Result = true;
+        if (currentSheet.victoryMusic) musicSource.PlayOneShot(currentSheet.victoryMusic);
+        ShowSummary("BIỂU DIỄN THÀNH CÔNG!\nHoàn thành tất cả các đoạn.\nVật nuôi được tăng tốc sản xuất.");
     }
 
     private void ShowSummary(string message)
     {
-        summaryPanel.SetActive(true);
+        if (summaryPanel) { summaryPanel.SetActive(true); summaryPanel.transform.SetAsLastSibling(); }
         if (resultText) resultText.text = message;
     }
 
     public void Btn_ReturnToFarm()
     {
+        if (returning) return;
+        returning = true;
+        StopAudio();
+        Minigame6Bridge.lastGame6Result = completed;
         Minigame6Bridge.isReturningFromGame6 = true;
         SceneManager.LoadScene(farmSceneName);
+    }
+
+    private void OnApplicationPause(bool paused) { applicationPaused = paused; RefreshSuspension(); }
+    private void OnApplicationFocus(bool focused) { applicationUnfocused = !focused; RefreshSuspension(); }
+    private void RefreshSuspension()
+    {
+        if (!initialized || completed || returning) return;
+        bool shouldSuspend = applicationPaused || applicationUnfocused;
+        if (shouldSuspend == suspended) return;
+        suspended = shouldSuspend;
+        if (suspended) StopAudio();
+        else { transitionText = "Tiếp tục — chuẩn bị lại"; BeginSegment(); }
+    }
+    private void StopAudio()
+    {
+        if (musicSource) musicSource.Stop();
+        if (sfxSource) sfxSource.Stop();
+        if (countInSource) countInSource.Stop();
+    }
+    private void OnDisable() { StopAudio(); }
+    private void OnEnable()
+    {
+        if (initialized && !completed && !returning && !suspended) BeginSegment();
+    }
+
+    private TextMeshProUGUI MakeText(string name, Transform parent, Vector2 anchor, Vector2 size, float fontSize)
+    {
+        var text = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        text.transform.SetParent(parent, false);
+        text.rectTransform.anchorMin = text.rectTransform.anchorMax = anchor;
+        text.rectTransform.anchoredPosition = Vector2.zero;
+        text.rectTransform.sizeDelta = size;
+        if (resultText && resultText.font) text.font = resultText.font;
+        text.fontSize = fontSize;
+        text.alignment = TextAlignmentOptions.Center;
+        text.color = new Color(0.22f, 0.12f, 0.06f);
+        text.raycastTarget = false;
+        return text;
     }
 }
