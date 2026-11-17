@@ -131,6 +131,7 @@ GameObject:
   - component: {fileID: 84425534}
   - component: {fileID: 84425533}
   - component: {fileID: 84425532}
+  - component: {fileID: 84425535}
   m_Layer: 5
   m_Name: Button (4)
   m_TagString: Untagged
@@ -150,12 +151,12 @@ RectTransform:
   m_LocalScale: {x: 1.198, y: 1.198, z: 1.198}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1712750218}
+  m_Father: {fileID: 1115332062}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -115, y: 0}
-  m_SizeDelta: {x: 120, y: 120}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &84425532
 MonoBehaviour:
@@ -200,19 +201,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 84425533}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 2137777260}
-        m_TargetAssemblyTypeName: MiniGame6Manager, Assembly-CSharp
-        m_MethodName: OnInputButtonPressed
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 4
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &84425533
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -251,6 +240,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 84425530}
   m_CullTransparentMesh: 1
+--- !u!114 &84425535
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 84425530}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 839539fb97a137a48a2a0a24ea9333a3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RhythmNoteButton
+  manager: {fileID: 2137777260}
+  noteID: 4
 --- !u!1 &133414780
 GameObject:
   m_ObjectHideFlags: 0
@@ -263,6 +266,7 @@ GameObject:
   - component: {fileID: 133414784}
   - component: {fileID: 133414783}
   - component: {fileID: 133414782}
+  - component: {fileID: 133414785}
   m_Layer: 5
   m_Name: Button (3)
   m_TagString: Untagged
@@ -282,12 +286,12 @@ RectTransform:
   m_LocalScale: {x: 1.198, y: 1.198, z: 1.198}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1712750218}
+  m_Father: {fileID: 1115332062}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 115, y: 125}
-  m_SizeDelta: {x: 120, y: 120}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &133414782
 MonoBehaviour:
@@ -332,19 +336,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 133414783}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 2137777260}
-        m_TargetAssemblyTypeName: MiniGame6Manager, Assembly-CSharp
-        m_MethodName: OnInputButtonPressed
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 3
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &133414783
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -383,6 +375,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 133414780}
   m_CullTransparentMesh: 1
+--- !u!114 &133414785
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 133414780}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 839539fb97a137a48a2a0a24ea9333a3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RhythmNoteButton
+  manager: {fileID: 2137777260}
+  noteID: 3
 --- !u!1 &552201501
 GameObject:
   m_ObjectHideFlags: 0
@@ -472,6 +478,7 @@ GameObject:
   - component: {fileID: 610245740}
   - component: {fileID: 610245739}
   - component: {fileID: 610245738}
+  - component: {fileID: 610245741}
   m_Layer: 5
   m_Name: Button (5)
   m_TagString: Untagged
@@ -491,12 +498,12 @@ RectTransform:
   m_LocalScale: {x: 1.198, y: 1.198, z: 1.198}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1712750218}
+  m_Father: {fileID: 1115332062}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 115, y: -125}
-  m_SizeDelta: {x: 120, y: 120}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &610245738
 MonoBehaviour:
@@ -541,19 +548,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 610245739}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 2137777260}
-        m_TargetAssemblyTypeName: MiniGame6Manager, Assembly-CSharp
-        m_MethodName: OnInputButtonPressed
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 5
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &610245739
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -592,6 +587,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 610245736}
   m_CullTransparentMesh: 1
+--- !u!114 &610245741
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 610245736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 839539fb97a137a48a2a0a24ea9333a3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RhythmNoteButton
+  manager: {fileID: 2137777260}
+  noteID: 5
 --- !u!1 &921376936
 GameObject:
   m_ObjectHideFlags: 0
@@ -679,6 +688,7 @@ GameObject:
   - component: {fileID: 966953462}
   - component: {fileID: 966953461}
   - component: {fileID: 966953460}
+  - component: {fileID: 966953463}
   m_Layer: 5
   m_Name: Button (1)
   m_TagString: Untagged
@@ -698,12 +708,12 @@ RectTransform:
   m_LocalScale: {x: 1.198, y: 1.198, z: 1.198}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1807853668}
+  m_Father: {fileID: 1115332062}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 115, y: 0}
-  m_SizeDelta: {x: 120, y: 120}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &966953460
 MonoBehaviour:
@@ -748,19 +758,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 966953461}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 2137777260}
-        m_TargetAssemblyTypeName: MiniGame6Manager, Assembly-CSharp
-        m_MethodName: OnInputButtonPressed
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 1
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &966953461
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -799,6 +797,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 966953458}
   m_CullTransparentMesh: 1
+--- !u!114 &966953463
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 966953458}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 839539fb97a137a48a2a0a24ea9333a3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RhythmNoteButton
+  manager: {fileID: 2137777260}
+  noteID: 1
 --- !u!1 &1041656112
 GameObject:
   m_ObjectHideFlags: 0
@@ -900,6 +912,7 @@ GameObject:
   - component: {fileID: 1114107993}
   - component: {fileID: 1114107992}
   - component: {fileID: 1114107991}
+  - component: {fileID: 1114107994}
   m_Layer: 5
   m_Name: Button (2)
   m_TagString: Untagged
@@ -919,12 +932,12 @@ RectTransform:
   m_LocalScale: {x: 1.198, y: 1.198, z: 1.198}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1807853668}
+  m_Father: {fileID: 1115332062}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -115, y: -125}
-  m_SizeDelta: {x: 120, y: 120}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1114107991
 MonoBehaviour:
@@ -969,19 +982,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 1114107992}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 2137777260}
-        m_TargetAssemblyTypeName: MiniGame6Manager, Assembly-CSharp
-        m_MethodName: OnInputButtonPressed
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 2
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &1114107992
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1020,6 +1021,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1114107989}
   m_CullTransparentMesh: 1
+--- !u!114 &1114107994
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1114107989}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 839539fb97a137a48a2a0a24ea9333a3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RhythmNoteButton
+  manager: {fileID: 2137777260}
+  noteID: 2
 --- !u!1 &1115332061
 GameObject:
   m_ObjectHideFlags: 0
@@ -1031,6 +1046,7 @@ GameObject:
   - component: {fileID: 1115332062}
   - component: {fileID: 1115332065}
   - component: {fileID: 1115332064}
+  - component: {fileID: 1115332066}
   m_Layer: 5
   m_Name: Bottom Panel
   m_TagString: Untagged
@@ -1050,6 +1066,12 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 1418337450}
+  - {fileID: 966953459}
+  - {fileID: 1114107990}
+  - {fileID: 133414781}
+  - {fileID: 84425531}
+  - {fileID: 610245737}
   - {fileID: 1807853668}
   - {fileID: 1712750218}
   m_Father: {fileID: 1619018301}
@@ -1097,6 +1119,30 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1115332061}
   m_CullTransparentMesh: 1
+--- !u!114 &1115332066
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1115332061}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a8695521f0d02e499659fee002a26c2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.GridLayoutGroup
+  m_Padding:
+    m_Left: 0
+    m_Right: 0
+    m_Top: 0
+    m_Bottom: 0
+  m_ChildAlignment: 4
+  m_StartCorner: 0
+  m_StartAxis: 0
+  m_CellSize: {x: 120, y: 120}
+  m_Spacing: {x: 50, y: 0}
+  m_Constraint: 0
+  m_ConstraintCount: 2
 --- !u!1 &1252096632
 GameObject:
   m_ObjectHideFlags: 0
@@ -1466,6 +1512,7 @@ GameObject:
   - component: {fileID: 1418337453}
   - component: {fileID: 1418337452}
   - component: {fileID: 1418337451}
+  - component: {fileID: 1418337454}
   m_Layer: 5
   m_Name: Button
   m_TagString: Untagged
@@ -1485,12 +1532,12 @@ RectTransform:
   m_LocalScale: {x: 1.198, y: 1.198, z: 1.198}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1807853668}
+  m_Father: {fileID: 1115332062}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -115, y: 125}
-  m_SizeDelta: {x: 120, y: 120}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1418337451
 MonoBehaviour:
@@ -1535,19 +1582,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 1418337452}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 2137777260}
-        m_TargetAssemblyTypeName: MiniGame6Manager, Assembly-CSharp
-        m_MethodName: OnInputButtonPressed
-        m_Mode: 3
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 0
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &1418337452
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1586,6 +1621,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1418337449}
   m_CullTransparentMesh: 1
+--- !u!114 &1418337454
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1418337449}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 839539fb97a137a48a2a0a24ea9333a3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RhythmNoteButton
+  manager: {fileID: 2137777260}
+  noteID: 0
 --- !u!1 &1517259154
 GameObject:
   m_ObjectHideFlags: 0
@@ -2028,7 +2077,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1712750218
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2040,10 +2089,7 @@ RectTransform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 133414781}
-  - {fileID: 84425531}
-  - {fileID: 610245737}
+  m_Children: []
   m_Father: {fileID: 1115332062}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
@@ -2106,7 +2152,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1807853668
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2118,10 +2164,7 @@ RectTransform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1418337450}
-  - {fileID: 966953459}
-  - {fileID: 1114107990}
+  m_Children: []
   m_Father: {fileID: 1115332062}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
@@ -2606,11 +2649,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MiniGame6Manager
   availableSheets:
-  - {fileID: 11400000, guid: b0f59c6014e0ec846a1a9a3757d2eef8, type: 2}
-  - {fileID: 11400000, guid: b49b3920bafc18946b4978c564cef78f, type: 2}
-  - {fileID: 11400000, guid: 36f9c081c8861a440b597c330ec5ee72, type: 2}
-  - {fileID: 11400000, guid: da0896a97d97a7c47a228585fc315347, type: 2}
-  - {fileID: 11400000, guid: 04300fa34ac35ab4fbacff582f747975, type: 2}
+  - {fileID: 11400000, guid: 259ca43e82ae8e747ae83591dbf29e05, type: 2}
+  - {fileID: 11400000, guid: 1ba8fbea1733aa945a21bac8e5d377d3, type: 2}
   noteContainer: {fileID: 1347815427}
   notePrefab: {fileID: 398340077459545722, guid: f467c9b66e0608644aa895be8c712856, type: 3}
   timeSlider: {fileID: 1041656113}
