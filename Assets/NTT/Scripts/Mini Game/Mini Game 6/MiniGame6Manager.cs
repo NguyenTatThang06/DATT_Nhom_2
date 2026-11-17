@@ -190,13 +190,13 @@ public class MiniGame6Manager : MonoBehaviour
             img.raycastTarget = false;
             spawnedNotes.Add(img);
 
-            var label = MakeText(
-                "NoteID", obj.transform,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(65, 50), 28);
+            // var label = MakeText(
+            //     "NoteID", obj.transform,
+            //     new Vector2(0.5f, 0.5f),
+            //     new Vector2(65, 50), 28);
 
-            label.text = note.noteID.ToString();
-            label.color = Color.black;
+            // label.text = note.noteID.ToString();
+            // label.color = Color.black;
         }
 
         cursor.SetAsLastSibling();
