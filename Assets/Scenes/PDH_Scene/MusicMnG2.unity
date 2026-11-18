@@ -5764,6 +5764,11 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1325220521}
   m_CullTransparentMesh: 1
+--- !u!1 &1370842963 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 768597603879768937, guid: b9f5ab331a1f5004292c0e35c677925c, type: 3}
+  m_PrefabInstance: {fileID: 2060039764}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1376877653
 GameObject:
   m_ObjectHideFlags: 0
@@ -5839,12 +5844,12 @@ MonoBehaviour:
   effectParent: {fileID: 412649386}
   bpm: 60
   earlyOffset: 0.4
-  maxNotes: 10
+  maxNotes: 100000
   rottenAppleRate: 0.9
   unripeAppleRate: 0.9
   spawnSafetyMargin: 0.9
   unripeChainCount: 5
-  exitBtn: {fileID: 0}
+  exitBtn: {fileID: 1370842963}
   progressSlider: {fileID: 2116716924}
   scoreText: {fileID: 404543900}
   star70: {fileID: 1775788307}
@@ -8759,6 +8764,10 @@ PrefabInstance:
     - target: {fileID: 768597603879768937, guid: b9f5ab331a1f5004292c0e35c677925c, type: 3}
       propertyPath: m_Name
       value: BackToFarmButton
+      objectReference: {fileID: 0}
+    - target: {fileID: 768597603879768937, guid: b9f5ab331a1f5004292c0e35c677925c, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7763040737042511651, guid: b9f5ab331a1f5004292c0e35c677925c, type: 3}
       propertyPath: m_Pivot.x
