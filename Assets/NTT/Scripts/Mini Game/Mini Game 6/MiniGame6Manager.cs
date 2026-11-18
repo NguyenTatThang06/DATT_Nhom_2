@@ -70,8 +70,15 @@ public class MiniGame6Manager : MonoBehaviour
         countInSource.volume = musicSource.volume;
         var layout = noteContainer.GetComponent<UnityEngine.UI.LayoutGroup>();
         if (layout) layout.enabled = false;
-        statusText = MakeText("RhythmStatus", noteContainer, new Vector2(0.5f, 0.70f), new Vector2(1400, 60), 36);
-        feedbackText = MakeText("RhythmFeedback", noteContainer, new Vector2(0.5f, 0.30f), new Vector2(1400, 50), 30);
+        statusText = MakeText("RhythmStatus", noteContainer,
+            new Vector2(0.5f, 0.70f), new Vector2(1400, 60), 36);
+
+        feedbackText = MakeText("RhythmFeedback", noteContainer,
+            new Vector2(0.5f, 0.30f), new Vector2(1400, 50), 30);
+
+        // Đổi màu sau khi đã tạo hai Text
+        statusText.color = Color.white;
+        feedbackText.color = Color.white;
         cursor = new GameObject("BeatCursor", typeof(RectTransform), typeof(UnityEngine.UI.Image)).GetComponent<RectTransform>();
         cursor.SetParent(noteContainer, false);
         cursor.sizeDelta = new Vector2(5, 100);
