@@ -3,12 +3,32 @@ using UnityEngine.EventSystems;
 using TMPro;
 using UnityEngine.UI;
 using System.Collections;
+using System.Collections.Generic;
 
 public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 {
     [SerializeField] private Image directionImage;
     [SerializeField] private Transform progressParent;
     [SerializeField] private Image progressStepPrefab;
+
+    [Header("Arrow Positions")]
+    [SerializeField] private RectTransform arrowTopLeft;
+    [SerializeField] private RectTransform arrowTopRight;
+    [SerializeField] private RectTransform arrowLeft;
+    [SerializeField] private RectTransform arrowRight;
+    [SerializeField] private RectTransform arrowBottomLeft;
+    [SerializeField] private RectTransform arrowBottomRight;
+    [SerializeField] private RectTransform arrowTarget;
+
+    [Header("Arrow Effects")]
+    [SerializeField] private float arrowMoveDuration = 0.22f;
+    [SerializeField] private float missShakeStrength = 12f;
+    [SerializeField] private float missShakeSpeed = 35f;
+
+    private Coroutine arrowEffectRoutine;
+
+    private Image currentArrow;
+    private List<GameObject> spawnedArrows = new List<GameObject>();
 
     [SerializeField] private Sprite progressImage1;
     [SerializeField] private Sprite progressImage2;
@@ -19,8 +39,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     private float minSwipeDistance = 100f;
 
     // 6 hướng, nhưng sẽ lặp lại cho 12 nhịp
-    private string[] directions = { "↑", "→", "↓", "←", "↑", "→" };
-
+    private string[] directions = { "↖", "↗", "←", "→", "↙", "↘" };
     private int currentIndex = 0;
     private bool isCompleted = false;
     public TreeMinigame treeMinigame;
@@ -94,6 +113,8 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public void InitializeFromSession()
     {
+        ShuffleDirections();
+
         treeInteract = TreeMinigameSession.CurrentTree;
 
         if (treeInteract == null)
@@ -181,9 +202,10 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             ? TreeMinigameSession.CurrentTree.name
             : "NULL"));
 
-        directionImage.gameObject.SetActive(false);
+    directionImage.gameObject.SetActive(false);
+    directionImage.color = Color.white;
 
-        InitializeFromSession();
+    InitializeFromSession();
 
         if (trunkAnimator != null)
             trunkAnimator.enabled = false;
@@ -216,19 +238,64 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         {
             Debug.Log("VUỐT QUÁ NGẮN");
             ShowFeedback("MISS");
+
+            arrowEffectRoutine = StartCoroutine(
+                ArrowMissEffect(GetMissDuration())
+            );
+            
             return;
         }
 
+        float angle = Mathf.Atan2(swipe.y, swipe.x) * Mathf.Rad2Deg;
+
+        if (angle < 0)
+            angle += 360f;
+
         string playerDirection;
 
-        if (Mathf.Abs(swipe.x) > Mathf.Abs(swipe.y))
+        // Phải
+        if (angle <= 22.5f || angle >= 337.5f)
+            playerDirection = "→";
+
+        // Chéo trên phải
+        else if (angle < 67.5f)
+            playerDirection = "↗";
+
+        // Chéo trên trái
+        else if (angle < 112.5f)
         {
-            playerDirection = swipe.x > 0 ? "→" : "←";
+            ShowFeedback("MISS");
+
+            arrowEffectRoutine = StartCoroutine(
+                ArrowMissEffect(GetMissDuration())
+            );
+
+            return;
+        }
+        else if (angle < 157.5f)
+            playerDirection = "↖";
+
+        // Trái
+        else if (angle < 202.5f)
+            playerDirection = "←";
+
+        // Chéo dưới trái
+        else if (angle < 247.5f)
+            playerDirection = "↙";
+
+        // Chéo dưới phải
+        else if (angle < 292.5f)
+        {
+            ShowFeedback("MISS");
+
+            arrowEffectRoutine = StartCoroutine(
+                ArrowMissEffect(GetMissDuration())
+            );
+
+            return;
         }
         else
-        {
-            playerDirection = swipe.y > 0 ? "↑" : "↓";
-        }
+            playerDirection = "↘";
 
         CheckDirection(playerDirection);
     }
@@ -244,6 +311,8 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             Debug.Log("ĐÚNG! VUỐT " + playerDirection);
 
             ShowFeedback("PERFECT");
+
+            arrowEffectRoutine = StartCoroutine(ArrowMoveToTarget());
 
             // // Slash khi PERFECT
             // if (axeSword != null)
@@ -308,8 +377,14 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             Debug.Log("SAI! PHẢI VUỐT " + correctDirection);
 
             ShowFeedback("MISS");
+
+            // Mũi tên rung và chuyển đỏ
+            arrowEffectRoutine = StartCoroutine(
+                ArrowMissEffect(GetMissDuration())
+            );
         }
     }
+
 
 
     private void CreateProgress()
@@ -320,22 +395,22 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             Destroy(child.gameObject);
         }
 
-        // TẠO ĐÚNG 12 VÒNG
-        progressSteps = new Image[swipeTimes.Length];
+        // Chỉ tạo 5 ô Progress
+        progressSteps = new Image[5];
 
-        for (int i = 0; i < swipeTimes.Length; i++)
+        for (int i = 0; i < 5; i++)
         {
             progressSteps[i] = Instantiate(
                 progressStepPrefab,
                 progressParent
             );
 
-            // Phóng to progress lên 1.3 lần
-            progressSteps[i].transform.localScale = Vector3.one * 1.3f;
+            progressSteps[i].transform.localScale = Vector3.one;
         }
 
         UpdateProgress();
     }
+
 
 
     private void UpdateProgress()
@@ -374,15 +449,44 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             {
                 currentBeatTime = swipeTimes[beatIndex];
 
+                // Chờ hết hiệu ứng mũi tên trước đó
+                while (arrowEffectRoutine != null)
+                {
+                    yield return null;
+                }
+
+                // Nếu nhịp trước không được vuốt, tự xóa mũi tên
+                if (currentArrow != null)
+                {
+                    spawnedArrows.Remove(currentArrow.gameObject);
+                    Destroy(currentArrow.gameObject);
+                    currentArrow = null;
+                }
+
                 string currentDirection =
                     directions[beatIndex % directions.Length];
 
-                UpdateDirectionImage(currentDirection);
-                directionImage.gameObject.SetActive(true);
+                ShowDirection(currentDirection);
 
                 canSwipe = true;
 
                 beatIndex++;
+
+                yield return new WaitUntil(() =>
+                !canSwipe || Time.time - startTime >=
+                currentBeatTime + GetMissDuration()
+            );
+
+            // Nếu hết nhịp mà chưa vuốt
+            if (canSwipe && currentArrow != null)
+            {
+                canSwipe = false;
+
+                spawnedArrows.Remove(currentArrow.gameObject);
+                Destroy(currentArrow.gameObject);
+
+                currentArrow = null;
+            }
             }
 
             yield return null;
@@ -408,8 +512,21 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public void ResetMinigame()
     {
+        // Xóa toàn bộ mũi tên đã tạo từ lượt trước
+        foreach (GameObject arrow in spawnedArrows)
+        {
+            if (arrow != null)
+            {
+                Destroy(arrow);
+            }
+        }
+
+        spawnedArrows.Clear();
+        currentArrow = null;
+
         // Dừng coroutine cũ
         StopAllCoroutines();
+        arrowEffectRoutine = null;
 
         // Reset toàn bộ trạng thái
         beatIndex = 0;
@@ -453,22 +570,32 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     private void UpdateDirectionImage(string direction)
     {
+        if (currentArrow == null) return;
+
         switch (direction)
         {
             case "→":
-                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 0);
+                currentArrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 0);
                 break;
 
-            case "↓":
-                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
+            case "↗":
+                currentArrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+                break;
+
+            case "↖":
+                currentArrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 135);
                 break;
 
             case "←":
-                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 180);
+                currentArrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 180);
                 break;
 
-            case "↑":
-                directionImage.rectTransform.localRotation = Quaternion.Euler(0, 0, 90);
+            case "↙":
+                currentArrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 225);
+                break;
+
+            case "↘":
+                currentArrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 315);
                 break;
         }
     }
@@ -492,6 +619,24 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     private IEnumerator WaitForTrunkFall()
     {
+        // Chờ mũi tên PERFECT cuối cùng bay đến đích
+        while (arrowEffectRoutine != null)
+        {
+            yield return null;
+        }
+
+        // Xóa các mũi tên MISS còn lại
+        foreach (GameObject arrow in spawnedArrows)
+        {
+            if (arrow != null)
+            {
+                Destroy(arrow);
+            }
+        }
+
+        spawnedArrows.Clear();
+        currentArrow = null;
+
         // Chờ Trunk ngã xong
         yield return new WaitForSeconds(1.2f);
 
@@ -555,5 +700,166 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
         // Đóng Scene minigame sau khi hoàn tất
         TreeMinigameSession.Close();
+    }
+
+    private void ShuffleDirections()
+    {
+        for (int i = directions.Length - 1; i > 0; i--)
+        {
+            int randomIndex = Random.Range(0, i + 1);
+
+            string temp = directions[i];
+            directions[i] = directions[randomIndex];
+            directions[randomIndex] = temp;
+        }
+    }
+
+    private RectTransform GetArrowPosition(string direction)
+    {
+        switch (direction)
+        {
+            case "↘": return arrowTopLeft;
+            case "↙": return arrowTopRight;
+            case "→": return arrowLeft;
+            case "←": return arrowRight;
+            case "↗": return arrowBottomLeft;
+            case "↖": return arrowBottomRight;
+        }
+
+        return null;
+    }
+
+    private void ShowDirection(string direction)
+    {
+        RectTransform spawnPoint = GetArrowPosition(direction);
+
+        if (spawnPoint == null || arrowTarget == null)
+        {
+            Debug.LogError("Chưa gán đủ Arrow Position hoặc ArrowTarget!");
+            return;
+        }
+
+        Image newArrow = Instantiate(
+            directionImage,
+            directionImage.transform.parent
+        );
+
+        newArrow.gameObject.SetActive(true);
+        newArrow.raycastTarget = false;
+        newArrow.gameObject.name = "SpawnedArrow";
+
+        currentArrow = newArrow;
+        spawnedArrows.Add(newArrow.gameObject);
+
+        RectTransform arrowRect = newArrow.rectTransform;
+        arrowRect.position = spawnPoint.position;
+        arrowRect.localRotation = Quaternion.identity;
+
+        newArrow.color = Color.white;
+
+        UpdateDirectionImage(direction);
+    }
+
+    private IEnumerator ArrowMoveToTarget()
+    {
+        if (currentArrow == null)
+        {
+            arrowEffectRoutine = null;
+            yield break;
+        }
+
+        Image arrowToMove = currentArrow;
+        RectTransform arrowRect = arrowToMove.rectTransform;
+
+        Vector3 startPosition = arrowRect.position;
+        Vector3 targetPosition = arrowTarget.position;
+
+        float time = 0f;
+
+        while (time < arrowMoveDuration)
+        {
+            time += Time.deltaTime;
+
+            float t = Mathf.Clamp01(time / arrowMoveDuration);
+
+            arrowRect.position = Vector3.Lerp(
+                startPosition,
+                targetPosition,
+                t
+            );
+
+            yield return null;
+        }
+
+        // Đưa mũi tên đến đúng đích
+        arrowRect.position = targetPosition;
+
+        // Xóa mũi tên PERFECT sau khi bay đến đích
+        spawnedArrows.Remove(arrowToMove.gameObject);
+        Destroy(arrowToMove.gameObject);
+
+        currentArrow = null;
+        arrowEffectRoutine = null;
+    }
+    private IEnumerator ArrowMissEffect(float duration)
+    {
+        if (currentArrow == null)
+        {
+            arrowEffectRoutine = null;
+            yield break;
+        }
+
+        Image missArrow = currentArrow;
+        RectTransform arrowRect = missArrow.rectTransform;
+
+        Vector2 originalPosition = arrowRect.anchoredPosition;
+        Color originalColor = Color.white;
+
+        float time = 0f;
+
+        while (time < duration)
+        {
+            time += Time.deltaTime;
+
+            float t = Mathf.Clamp01(time / duration);
+
+            float shake = Mathf.Sin(
+                time * missShakeSpeed
+            ) * missShakeStrength * (1f - t);
+
+            arrowRect.anchoredPosition = originalPosition
+                + new Vector2(shake, 0f);
+
+            missArrow.color = Color.Lerp(
+                originalColor,
+                Color.red,
+                t
+            );
+
+            yield return null;
+        }
+
+        // Giữ màu đỏ sau khi rung
+        arrowRect.anchoredPosition = originalPosition;
+        missArrow.color = Color.red;
+
+        // Xóa mũi tên MISS
+        spawnedArrows.Remove(missArrow.gameObject);
+        Destroy(missArrow.gameObject);
+
+        currentArrow = null;
+        arrowEffectRoutine = null;
+    }
+
+    private float GetMissDuration()
+    {
+        if (beatIndex < swipeTimes.Length)
+        {
+            float beatGap = swipeTimes[beatIndex] - currentBeatTime;
+
+            return Mathf.Clamp(beatGap * 0.7f, 0.18f, 0.8f);
+        }
+
+        return 0.8f;
     }
 }
