@@ -14,9 +14,9 @@ public class AnimalData : ScriptableObject
     [Range(0f, 100f)] public float stressChance = 30f; // Tỉ lệ bị stress (30%)
 
     [Header("Hệ Số Buff / Debuff (Sau Minigame)")]
-    [Tooltip("Tốc độ khi có Buff (VD: 0.8 = Giảm 20% thời gian)")]
-    public float buffTimeMultiplier = 0.8f; 
-    
-    [Tooltip("Tốc độ khi bị Debuff (VD: 1.5 = Tăng 50% thời gian)")]
-    public float debuffTimeMultiplier = 1.5f; 
+    public float buffTimeMultiplier = 0.8f;
+    public float debuffTimeMultiplier = 1.2f;
+
+    public float buffYieldMultiplier = 1.1f;
+    public float debuffYieldMultiplier = 0.9f; 
 }
