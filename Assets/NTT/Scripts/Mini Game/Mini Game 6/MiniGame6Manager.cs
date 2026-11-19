@@ -190,7 +190,7 @@ public class MiniGame6Manager : MonoBehaviour
                     0.5f);
 
             rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = new Vector2(76, 76);
+            rect.sizeDelta = new Vector2(96, 96);
 
             var img = obj.GetComponent<UnityEngine.UI.Image>();
             img.color = NoteColor(note.noteID);

@@ -3,8 +3,8 @@ using System;
 /// <summary>One attempt. All timestamps are absolute DSP seconds; no frame accumulation.</summary>
 public sealed class RhythmAttempt
 {
-    public const double PerfectWindow = 0.11;
-    public const double GoodWindow = 0.50;
+    public const double PerfectWindow = 0.15;
+    public const double GoodWindow = 0.35;
     private const double Epsilon = 0.000001;
     public enum Judgment { Ignored, Perfect, Good, Miss }
     public enum Boundary { Waiting, Retry, Passed }
