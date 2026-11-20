@@ -83,6 +83,10 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     private float currentBeatTime = 0f;
     private bool canSwipe = false;
 
+    [Header("Minigame Speed")]
+    [SerializeField, Range(0.5f, 1f)]
+    private float speedMultiplier = 0.8f;
+
     private bool isFalling = false;
     
 
@@ -108,7 +112,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         feedback.GetComponent<RectTransform>().localPosition = localPosition;
 
         SwipeFeedback feedbackScript = feedback.GetComponent<SwipeFeedback>();
-        feedbackScript.Show(result);
+        feedbackScript.Show(result, speedMultiplier);
     }
 
     public void InitializeFromSession()
@@ -164,6 +168,11 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
         if (cameraZoom == null)
             cameraZoom = FindFirstObjectByType<TreeCameraZoom>();
+
+        if (cameraZoom != null)
+        {
+            cameraZoom.SetSpeedMultiplier(speedMultiplier);
+        }
 
         // Kiểm tra các reference
         Debug.Log("Đã kết nối cây: " + tree.name);
@@ -365,6 +374,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
                 if (trunkAnimator != null)
                 {
                     trunkAnimator.enabled = true;
+                    trunkAnimator.speed = speedMultiplier;
                     trunkAnimator.SetTrigger("Fall");
 
                     StartCoroutine(WaitForTrunkFall());
@@ -445,9 +455,9 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         {
             float elapsed = Time.time - startTime;
 
-            if (elapsed >= swipeTimes[beatIndex])
+            if (elapsed >= swipeTimes[beatIndex] / speedMultiplier)
             {
-                currentBeatTime = swipeTimes[beatIndex];
+                currentBeatTime = swipeTimes[beatIndex] / speedMultiplier;
 
                 // Chờ hết hiệu ứng mũi tên trước đó
                 while (arrowEffectRoutine != null)
@@ -561,6 +571,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
         // Chạy nhạc lại từ đầu
         audioSource.Stop();
+        audioSource.pitch = speedMultiplier;
         audioSource.time = 0f;
         audioSource.Play();
 
@@ -605,13 +616,13 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         Quaternion originalRotation = tree.localRotation;
 
         tree.localRotation = Quaternion.Euler(0, 0, 5f);
-        yield return new WaitForSeconds(0.05f);
+        yield return new WaitForSeconds(0.05f / speedMultiplier);
 
         tree.localRotation = Quaternion.Euler(0, 0, -5f);
-        yield return new WaitForSeconds(0.05f);
+        yield return new WaitForSeconds(0.05f / speedMultiplier);
 
         tree.localRotation = Quaternion.Euler(0, 0, 3f);
-        yield return new WaitForSeconds(0.05f);
+        yield return new WaitForSeconds(0.05f / speedMultiplier);
 
         tree.localRotation = originalRotation;
     }
@@ -638,8 +649,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         currentArrow = null;
 
         // Chờ Trunk ngã xong
-        yield return new WaitForSeconds(1.2f);
-
+        yield return new WaitForSeconds(1.2f / speedMultiplier);
         // Zoom camera ra
         if (cameraZoom != null)
         {
@@ -668,10 +678,10 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         }
 
         // Trunk nằm dưới đất 5 giây
-        yield return new WaitForSeconds(5f);
+        yield return new WaitForSeconds(5f / speedMultiplier);
 
         // Fade Trunk từ từ
-        float fadeDuration = 2f;
+        float fadeDuration = 2f / speedMultiplier;
         float time = 0f;
 
         Color startColor = trunkRenderer.color;
@@ -775,12 +785,13 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         Vector3 targetPosition = arrowTarget.position;
 
         float time = 0f;
+        float moveDuration = arrowMoveDuration / speedMultiplier;
 
-        while (time < arrowMoveDuration)
+        while (time < moveDuration)
         {
             time += Time.deltaTime;
 
-            float t = Mathf.Clamp01(time / arrowMoveDuration);
+            float t = Mathf.Clamp01(time / moveDuration);
 
             arrowRect.position = Vector3.Lerp(
                 startPosition,
@@ -824,7 +835,7 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
             float t = Mathf.Clamp01(time / duration);
 
             float shake = Mathf.Sin(
-                time * missShakeSpeed
+                time * missShakeSpeed * speedMultiplier
             ) * missShakeStrength * (1f - t);
 
             arrowRect.anchoredPosition = originalPosition
@@ -855,11 +866,15 @@ public class SwipeMinigame : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     {
         if (beatIndex < swipeTimes.Length)
         {
-            float beatGap = swipeTimes[beatIndex] - currentBeatTime;
+            float beatGap = swipeTimes[beatIndex] / speedMultiplier - currentBeatTime;
 
-            return Mathf.Clamp(beatGap * 0.7f, 0.18f, 0.8f);
+            return Mathf.Clamp(
+                beatGap * 0.7f,
+                0.18f / speedMultiplier,
+                0.8f / speedMultiplier
+            );
         }
 
-        return 0.8f;
+        return 0.8f / speedMultiplier;
     }
 }

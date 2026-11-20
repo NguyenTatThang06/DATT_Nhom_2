@@ -15,6 +15,13 @@ public class TreeCameraZoom : MonoBehaviour
     public float zoomSize = 3f;
     public float zoomDuration = 0.8f;
 
+    private float speedMultiplier = 0.8f;
+
+    public void SetSpeedMultiplier(float multiplier)
+    {
+        speedMultiplier = multiplier;
+    }
+
     private Vector3 normalPosition;
     private float normalSize;
 
@@ -83,12 +90,14 @@ public class TreeCameraZoom : MonoBehaviour
 
         float time = 0f;
 
-        while (time < zoomDuration)
+        float adjustedDuration = zoomDuration / speedMultiplier;
+
+        while (time < adjustedDuration)
         {
             time += Time.deltaTime;
 
             float t = Mathf.SmoothStep(
-                0f, 1f, Mathf.Clamp01(time / zoomDuration)
+                0f, 1f, Mathf.Clamp01(time / adjustedDuration)
             );
 
             mainCamera.transform.position =
