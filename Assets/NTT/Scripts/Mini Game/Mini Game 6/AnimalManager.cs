@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+// Restore the farm inventory before InventoryManager.Start can seed an empty inventory.
+[DefaultExecutionOrder(-1)]
 public class AnimalManager : MonoBehaviour
 {
     public static AnimalManager Instance;
@@ -29,18 +31,39 @@ public class AnimalManager : MonoBehaviour
         farm = FarmDataManager.Instance;
         if (farm == null)
         {
-            Debug.LogError("[AnimalManager] Không tìm thấy FarmDataManager trong Farm.");
+            Debug.LogWarning("[AnimalManager] Không có FarmDataManager trong phiên này. Chuồng chỉ lưu tiến độ trong RAM khi chơi Minigame 6.");
+            HandleFarmDataLoaded();
             return;
         }
 
         farm.OnFarmDataLoaded += HandleFarmDataLoaded;
-        if (farm.IsLoaded) HandleFarmDataLoaded();
-        else farm.LoadFarmData();
+        if (farm.IsLoaded)
+        {
+            // Login may have loaded FarmData before the farm inventory existed.
+            if (!Minigame6Bridge.isReturningFromGame6 && InventoryManager.Instance != null)
+                InventoryManager.Instance.LoadFromCloud();
+            HandleFarmDataLoaded();
+        }
+        else
+        {
+            farm.LoadFarmData();
+        }
     }
 
     private void HandleFarmDataLoaded()
     {
         LoadPensFromCloud();
+
+
+Debug.Log(
+    $"[PA2 CHECK] Return={Minigame6Bridge.isReturningFromGame6}, " +
+    $"Win={Minigame6Bridge.lastGame6Result}, " +
+    $"PenID={Minigame6Bridge.targetAnimalID}, " +
+    $"Snapshot={Minigame6Bridge.hasPenSnapshot}, " +
+    $"Timer={Minigame6Bridge.snapshotTimer}, " +
+    $"Pens={allPens.Count}"
+);
+
 
         bool consumedResult = false;
         if (Minigame6Bridge.isReturningFromGame6)
