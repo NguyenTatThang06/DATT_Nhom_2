@@ -1,7 +1,10 @@
+
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 [DefaultExecutionOrder(-100)]
 public class WarehouseController : MonoBehaviour
@@ -9,40 +12,32 @@ public class WarehouseController : MonoBehaviour
     public static bool IsPointerOverWarehouse { get; private set; }
 
     [Header("Camera")]
-    [SerializeField]
-    private Camera mainCamera;
+    [SerializeField] private Camera mainCamera;
 
     [Header("Interaction")]
-    [SerializeField]
-    private PolygonCollider2D interactionCollider;
+    [SerializeField] private PolygonCollider2D interactionCollider;
+
+    [Header("Mobile Touch")]
+    [SerializeField, Min(1f)]
+    private float maxTapMovement = 55f;
 
     [Header("Doors")]
-    [SerializeField]
-    private Transform leftDoor;
-
-    [SerializeField]
-    private Transform rightDoor;
+    [SerializeField] private Transform leftDoor;
+    [SerializeField] private Transform rightDoor;
 
     [Header("Door Open Offset")]
-    [Tooltip("Khoảng cách cửa trái di chuyển khi mở.")]
-    [SerializeField]
-    private Vector3 leftOpenOffset =
+    [SerializeField] private Vector3 leftOpenOffset =
         new Vector3(-0.8f, 0f, 0f);
 
-    [Tooltip("Khoảng cách cửa phải di chuyển khi mở.")]
-    [SerializeField]
-    private Vector3 rightOpenOffset =
+    [SerializeField] private Vector3 rightOpenOffset =
         new Vector3(0.8f, 0f, 0f);
 
     [Header("Door Animation")]
-    [SerializeField]
-    private float doorMoveDuration = 0.25f;
+    [SerializeField] private float doorMoveDuration = 0.25f;
 
     [Header("Inventory")]
-    [SerializeField]
-    private InventoryUI inventoryUI;
+    [SerializeField] private InventoryUI inventoryUI;
 
-    // Vị trí cửa khi đóng
     private Vector3 leftClosedPosition;
     private Vector3 rightClosedPosition;
 
@@ -52,130 +47,286 @@ public class WarehouseController : MonoBehaviour
     private bool isPointerOverWarehouse;
     private bool doorsAreOpen;
 
+    // Mobile touch state
+    private int trackedTouchId = -1;
+    private Vector2 touchStartPosition;
+    private bool touchCandidate;
+    private bool touchGestureBlocked;
+
+    private readonly List<RaycastResult> uiRaycastResults =
+        new List<RaycastResult>();
+
     private void Awake()
     {
         if (mainCamera == null)
-        {
             mainCamera = Camera.main;
-        }
 
-        // Tự tìm InventoryUI nếu chưa kéo vào Inspector
         if (inventoryUI == null)
-        {
-            inventoryUI =
-                FindFirstObjectByType<InventoryUI>();
-        }
+            inventoryUI = FindFirstObjectByType<InventoryUI>();
 
-        // Lưu vị trí đóng ban đầu
         if (leftDoor != null)
-        {
-            leftClosedPosition =
-                leftDoor.localPosition;
-        }
+            leftClosedPosition = leftDoor.localPosition;
 
         if (rightDoor != null)
-        {
-            rightClosedPosition =
-                rightDoor.localPosition;
-        }
+            rightClosedPosition = rightDoor.localPosition;
     }
 
     private void Start()
     {
-        // Đảm bảo cửa bắt đầu đóng
         CloseDoorsInstant();
 
         if (inventoryUI != null)
-        {
-            inventoryUI.OnClosed +=
-                OnInventoryClosed;
-        }
+            inventoryUI.OnClosed += OnInventoryClosed;
     }
 
     private void Update()
     {
-        if (mainCamera == null ||
-            interactionCollider == null ||
-            Mouse.current == null)
+        if (mainCamera == null || interactionCollider == null)
         {
+            SetPointerState(false);
             return;
         }
 
-        Vector3 mouseWorldPosition =
-            GetMouseWorldPosition();
+        // Mobile: ưu tiên cảm ứng thực, không dùng chuột giả lập.
+        if (Application.isMobilePlatform &&
+            Touchscreen.current != null)
+        {
+            HandleMobileTouch();
+            return;
+        }
 
-        bool pointerInside =
-            interactionCollider.OverlapPoint(
-                mouseWorldPosition
-            );
+        // PC: giữ nguyên hover và click bằng chuột.
+        HandleMouseInput();
+    }
 
-        isPointerOverWarehouse =
-            pointerInside;
+    // ============================================================
+    // PC MOUSE INPUT
+    // ============================================================
 
-        IsPointerOverWarehouse =
-            pointerInside;
+    private void HandleMouseInput()
+    {
+        if (Mouse.current == null)
+        {
+            SetPointerState(false);
+            return;
+        }
 
-        // ========================================================
-        // MOUSE ĐANG Ở NHÀ KHO
-        // ========================================================
+        Vector2 screenPosition =
+            Mouse.current.position.ReadValue();
 
-        if (pointerInside)
+        bool inside = IsOverWarehouse(screenPosition);
+
+        SetPointerState(inside);
+
+        if (inside)
         {
             SetDoorsOpen(true);
 
-            // Click vào kho
             if (!InventoryUI.IsOpen &&
-                Mouse.current.leftButton
-                    .wasPressedThisFrame)
+                Mouse.current.leftButton.wasPressedThisFrame &&
+                !IsScreenPointOverUI(screenPosition))
             {
-                // Không xử lý nếu pointer đang trên UI
-                if (IsPointerOverUI())
-                    return;
-
                 OpenInventory();
             }
         }
-
-        // ========================================================
-        // MOUSE RA KHỎI NHÀ KHO
-        // ========================================================
-
-        else
+        else if (!InventoryUI.IsOpen)
         {
-            // Nếu Inventory đang mở:
-            // cửa vẫn giữ nguyên trạng thái
-            if (!InventoryUI.IsOpen)
-            {
-                SetDoorsOpen(false);
-            }
+            SetDoorsOpen(false);
         }
     }
 
     // ============================================================
-    // MOUSE WORLD POSITION
+    // MOBILE TOUCH INPUT
     // ============================================================
 
-    private Vector3 GetMouseWorldPosition()
+    private void HandleMobileTouch()
     {
-        Vector2 mousePosition =
-            Mouse.current.position.ReadValue();
+        var touches = Touchscreen.current.touches;
 
-        float distance =
-            Mathf.Abs(
-                mainCamera.transform.position.z -
-                transform.position.z
-            );
+        int pressedCount = 0;
+        TouchControl activeTouch = null;
 
-        Vector3 screenPosition =
-            new Vector3(
-                mousePosition.x,
-                mousePosition.y,
-                distance
-            );
+        for (int i = 0; i < touches.Count; i++)
+        {
+            if (!touches[i].press.isPressed)
+                continue;
 
-        return mainCamera.ScreenToWorldPoint(
-            screenPosition
+            pressedCount++;
+            activeTouch = touches[i];
+
+            if (pressedCount > 1)
+                break;
+        }
+
+        // Hai ngón trở lên: nhường quyền cho Camera.
+        if (pressedCount > 1)
+        {
+            touchGestureBlocked = true;
+            touchCandidate = false;
+
+            SetPointerState(false);
+
+            if (!InventoryUI.IsOpen)
+                SetDoorsOpen(false);
+
+            return;
+        }
+
+        // Một ngón đang chạm màn hình.
+        if (pressedCount == 1)
+        {
+            Vector2 screenPosition =
+                activeTouch.position.ReadValue();
+
+            int touchId = activeTouch.touchId.ReadValue();
+
+            bool inside = IsOverWarehouse(screenPosition);
+
+            SetPointerState(inside && !touchGestureBlocked);
+
+            if (activeTouch.press.wasPressedThisFrame &&
+                !touchGestureBlocked)
+            {
+                trackedTouchId = touchId;
+                touchStartPosition = screenPosition;
+
+                touchCandidate =
+                    inside &&
+                    !InventoryUI.IsOpen &&
+                    !IsScreenPointOverUI(screenPosition);
+            }
+            else if (trackedTouchId == touchId)
+            {
+                float movedDistance = Vector2.Distance(
+                    touchStartPosition,
+                    screenPosition
+                );
+
+                // Nếu kéo quá xa, không tính là tap.
+                if (movedDistance > maxTapMovement)
+                    touchCandidate = false;
+            }
+
+            if (!InventoryUI.IsOpen)
+            {
+                SetDoorsOpen(
+                    inside && !touchGestureBlocked
+                );
+            }
+
+            return;
+        }
+
+        // Không còn ngón tay đang nhấn.
+        // Kiểm tra tap khi ngón tay được nhấc lên.
+        if (pressedCount == 0)
+        {
+            TouchControl releasedTouch = null;
+
+            for (int i = 0; i < touches.Count; i++)
+            {
+                if (!touches[i].press.wasReleasedThisFrame)
+                    continue;
+
+                if (touches[i].touchId.ReadValue() ==
+                    trackedTouchId)
+                {
+                    releasedTouch = touches[i];
+                    break;
+                }
+            }
+
+            if (releasedTouch != null &&
+                touchCandidate &&
+                !touchGestureBlocked &&
+                !InventoryUI.IsOpen)
+            {
+                Vector2 endPosition =
+                    releasedTouch.position.ReadValue();
+
+                float distance = Vector2.Distance(
+                    touchStartPosition,
+                    endPosition
+                );
+
+                if (distance <= maxTapMovement &&
+                    IsOverWarehouse(endPosition))
+                {
+                    OpenInventory();
+                }
+            }
+
+            ResetTouchState();
+            SetPointerState(false);
+
+            if (!InventoryUI.IsOpen)
+                SetDoorsOpen(false);
+        }
+    }
+
+    private void ResetTouchState()
+    {
+        trackedTouchId = -1;
+        touchCandidate = false;
+        touchGestureBlocked = false;
+        touchStartPosition = Vector2.zero;
+    }
+
+    // ============================================================
+    // WORLD POSITION & COLLIDER CHECK
+    // ============================================================
+
+    private bool IsOverWarehouse(Vector2 screenPosition)
+    {
+        if (mainCamera == null || interactionCollider == null)
+            return false;
+
+        float distance = Mathf.Abs(
+            mainCamera.transform.position.z -
+            transform.position.z
         );
+
+        Vector3 worldPosition =
+            mainCamera.ScreenToWorldPoint(
+                new Vector3(
+                    screenPosition.x,
+                    screenPosition.y,
+                    distance
+                )
+            );
+
+        return interactionCollider.OverlapPoint(worldPosition);
+    }
+
+    private void SetPointerState(bool inside)
+    {
+        isPointerOverWarehouse = inside;
+        IsPointerOverWarehouse = inside;
+    }
+
+    // ============================================================
+    // UI PROTECTION
+    // ============================================================
+
+    private bool IsScreenPointOverUI(Vector2 screenPosition)
+    {
+        if (EventSystem.current == null)
+            return false;
+
+        PointerEventData eventData =
+            new PointerEventData(EventSystem.current)
+            {
+                position = screenPosition
+            };
+
+        uiRaycastResults.Clear();
+
+        EventSystem.current.RaycastAll(
+            eventData,
+            uiRaycastResults
+        );
+
+        return uiRaycastResults.Count > 0;
     }
 
     // ============================================================
@@ -184,22 +335,22 @@ public class WarehouseController : MonoBehaviour
 
     private void OpenInventory()
     {
+        if (InventoryUI.IsOpen)
+            return;
+
         SetDoorsOpen(true);
 
         if (inventoryUI == null)
         {
             Debug.LogWarning(
-                "WarehouseController chưa có InventoryUI."
+                "[Warehouse] Chưa gán InventoryUI."
             );
-
             return;
         }
 
         inventoryUI.OpenInventory();
 
-        Debug.Log(
-            "Đã mở Inventory Nhà Kho."
-        );
+        Debug.Log("[Warehouse] Đã mở Inventory.");
     }
 
     // ============================================================
@@ -208,20 +359,11 @@ public class WarehouseController : MonoBehaviour
 
     private void OnInventoryClosed()
     {
-        // Nếu chuột vẫn ở trên kho
-        // thì cửa tiếp tục mở
-        if (isPointerOverWarehouse)
-        {
-            SetDoorsOpen(true);
-        }
-        else
-        {
-            SetDoorsOpen(false);
-        }
+        SetDoorsOpen(isPointerOverWarehouse);
     }
 
     // ============================================================
-    // DOOR CONTROL
+    // DOOR ANIMATION
     // ============================================================
 
     private void SetDoorsOpen(bool open)
@@ -234,49 +376,27 @@ public class WarehouseController : MonoBehaviour
         if (leftDoor != null)
         {
             if (leftDoorCoroutine != null)
-            {
-                StopCoroutine(
-                    leftDoorCoroutine
-                );
-            }
+                StopCoroutine(leftDoorCoroutine);
 
-            Vector3 target =
-                open
-                    ? leftClosedPosition
-                      + leftOpenOffset
-                    : leftClosedPosition;
+            Vector3 target = open
+                ? leftClosedPosition + leftOpenOffset
+                : leftClosedPosition;
 
             leftDoorCoroutine =
-                StartCoroutine(
-                    MoveDoor(
-                        leftDoor,
-                        target
-                    )
-                );
+                StartCoroutine(MoveDoor(leftDoor, target));
         }
 
         if (rightDoor != null)
         {
             if (rightDoorCoroutine != null)
-            {
-                StopCoroutine(
-                    rightDoorCoroutine
-                );
-            }
+                StopCoroutine(rightDoorCoroutine);
 
-            Vector3 target =
-                open
-                    ? rightClosedPosition
-                      + rightOpenOffset
-                    : rightClosedPosition;
+            Vector3 target = open
+                ? rightClosedPosition + rightOpenOffset
+                : rightClosedPosition;
 
             rightDoorCoroutine =
-                StartCoroutine(
-                    MoveDoor(
-                        rightDoor,
-                        target
-                    )
-                );
+                StartCoroutine(MoveDoor(rightDoor, target));
         }
     }
 
@@ -284,14 +404,11 @@ public class WarehouseController : MonoBehaviour
         Transform door,
         Vector3 targetPosition)
     {
-        Vector3 startPosition =
-            door.localPosition;
+        Vector3 startPosition = door.localPosition;
 
         if (doorMoveDuration <= 0f)
         {
-            door.localPosition =
-                targetPosition;
-
+            door.localPosition = targetPosition;
             yield break;
         }
 
@@ -301,32 +418,26 @@ public class WarehouseController : MonoBehaviour
         {
             elapsed += Time.deltaTime;
 
-            float progress =
-                Mathf.Clamp01(
-                    elapsed /
-                    doorMoveDuration
-                );
+            float progress = Mathf.Clamp01(
+                elapsed / doorMoveDuration
+            );
 
-            // Smooth animation
-            progress =
-                Mathf.SmoothStep(
-                    0f,
-                    1f,
-                    progress
-                );
+            progress = Mathf.SmoothStep(
+                0f,
+                1f,
+                progress
+            );
 
-            door.localPosition =
-                Vector3.Lerp(
-                    startPosition,
-                    targetPosition,
-                    progress
-                );
+            door.localPosition = Vector3.Lerp(
+                startPosition,
+                targetPosition,
+                progress
+            );
 
             yield return null;
         }
 
-        door.localPosition =
-            targetPosition;
+        door.localPosition = targetPosition;
     }
 
     // ============================================================
@@ -338,46 +449,27 @@ public class WarehouseController : MonoBehaviour
         doorsAreOpen = false;
 
         if (leftDoor != null)
-        {
-            leftDoor.localPosition =
-                leftClosedPosition;
-        }
+            leftDoor.localPosition = leftClosedPosition;
 
         if (rightDoor != null)
-        {
-            rightDoor.localPosition =
-                rightClosedPosition;
-        }
-    }
-
-    // ============================================================
-    // UI CHECK
-    // ============================================================
-
-    private bool IsPointerOverUI()
-    {
-        if (EventSystem.current == null)
-            return false;
-
-        return EventSystem.current
-            .IsPointerOverGameObject();
+            rightDoor.localPosition = rightClosedPosition;
     }
 
     // ============================================================
     // CLEANUP
     // ============================================================
 
+    private void OnDisable()
+    {
+        ResetTouchState();
+        SetPointerState(false);
+    }
+
     private void OnDestroy()
     {
         if (inventoryUI != null)
-        {
-            inventoryUI.OnClosed -=
-                OnInventoryClosed;
-        }
+            inventoryUI.OnClosed -= OnInventoryClosed;
 
-        if (IsPointerOverWarehouse)
-        {
-            IsPointerOverWarehouse = false;
-        }
+        SetPointerState(false);
     }
 }
