@@ -20,6 +20,8 @@ public class AnimalPenManager : MonoBehaviour
     public bool hasRolledStress = false;
     public bool isStressed = false;
 
+    private bool waitingForInventory;
+
     private const float StressStartRatio = 0.30f;
     private const float StressEndRatio = 0.70f;
 
@@ -170,42 +172,15 @@ public class AnimalPenManager : MonoBehaviour
         int totalYield = (int)Math.Ceiling(exact - 0.5m);
         totalYield = Mathf.Max(0, totalYield);
 
-        if (totalYield > 0)
+        if (totalYield > 0 && !InventoryManager.Instance.TryAddFullAmount(data.productItem, totalYield))
         {
-            var inventory = InventoryManager.Instance;
-            ItemData item = data.productItem;
-
-            // AddItem hiện tại có thể chỉ thêm một phần nếu vượt maxStackSize.
-            // Chặn trước để không nhận thiếu mà vẫn kết thúc chu kỳ.
-            if (item.itemType != ItemType.CD)
-            {
-                long owned = 0;
-                bool hasEmptySlot = false;
-                if (inventory.slots == null) return;
-                foreach (var slot in inventory.slots)
-                {
-                    if (slot == null || slot.IsEmpty)
-                    {
-                        hasEmptySlot = true;
-                        continue;
-                    }
-                    if (slot.itemData.itemId == item.itemId)
-                        owned += slot.quantity;
-                }
-                if (owned + totalYield > item.maxStackSize ||
-                    (owned == 0 && !hasEmptySlot))
-                {
-                    Debug.LogWarning($"[Chuồng {penID}] Kho không đủ chỗ, giữ sản phẩm chờ nhận.");
-                    return;
-                }
-            }
-
-            if (!inventory.AddItem(item, totalYield))
-            {
-                Debug.LogWarning($"[Chuồng {penID}] AddItem thất bại; chưa reset chu kỳ.");
-                return;
-            }
+            if (!waitingForInventory)
+                Debug.LogWarning($"[Chuồng {penID}] Kho không đủ chỗ, giữ sản phẩm chờ nhận.");
+            waitingForInventory = true;
+            return;
         }
+
+        waitingForInventory = false;
 
         Debug.Log($"[Chuồng {penID}] Sản xuất {totalYield} {data.productItem.itemName} " +
                   $"({currentState}).");
