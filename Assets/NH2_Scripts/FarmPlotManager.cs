@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.Tilemaps;
 
 public class FarmPlotManager : MonoBehaviour
@@ -61,6 +62,17 @@ public class FarmPlotManager : MonoBehaviour
     private readonly Dictionary<Vector3Int, Vector3Int> cellToPlotOrigin = new Dictionary<Vector3Int, Vector3Int>();
     private readonly Dictionary<Vector3Int, FarmPlot> plots = new Dictionary<Vector3Int, FarmPlot>();
 
+    [Header("Mobile Farm Touch")]
+    [SerializeField, Min(1f)] private float maxTapMovementPixels = 45f;
+    [SerializeField, Min(0.05f)] private float maxTapDurationSeconds = 0.4f;
+
+    private int trackedTouchId = -1;
+    private Vector2 trackedTouchStart;
+    private float trackedTouchStartTime;
+    private bool canTapWorld;
+    private bool blockedByMultiTouch;
+    private readonly List<RaycastResult> touchUIRaycasts = new List<RaycastResult>(8);
+
     private void Awake()
     {
         Instance = this; // Gán Singleton
@@ -91,9 +103,11 @@ public class FarmPlotManager : MonoBehaviour
 
     private void Update()
     {
-        if (Mouse.current == null || ToolManager.Instance == null) return;
-        if (InventoryUI.IsOpen || WarehouseController.IsPointerOverWarehouse)
+        if (mainCamera == null || farmSoilTilemap == null || ToolManager.Instance == null ||
+            InventoryUI.IsOpen || WarehouseController.IsPointerOverWarehouse ||
+            ModalUIBlocker.IsModalOpen)
         {
+            ResetTouchTracking();
             ClearPreview();
             return;
         }
@@ -101,21 +115,177 @@ public class FarmPlotManager : MonoBehaviour
         ToolType currentTool = ToolManager.Instance.CurrentTool;
         if (currentTool == ToolType.None)
         {
+            ResetTouchTracking();
             ClearPreview();
             return;
         }
 
-        if (!TryGetMouseCell(out Vector3Int cellPosition))
+        // Android: use native touch instead of mouse emulation.
+        if (Application.isMobilePlatform && Touchscreen.current != null)
+        {
+            HandleMobileTouch(currentTool);
+            return;
+        }
+
+        HandleMouseInput(currentTool);
+    }
+
+    private void HandleMouseInput(ToolType tool)
+    {
+        if (Mouse.current == null)
         {
             ClearPreview();
             return;
         }
 
-        UpdatePreview(currentTool, cellPosition);
+        Vector2 screenPosition = Mouse.current.position.ReadValue();
+        if (!TryGetScreenCell(screenPosition, out Vector3Int cellPosition))
+        {
+            ClearPreview();
+            return;
+        }
 
-        if (IsPointerOverUI() || !Mouse.current.leftButton.wasPressedThisFrame) return;
+        UpdatePreview(tool, cellPosition);
 
-        switch (currentTool)
+        if (IsPointerOverUI() || !Mouse.current.leftButton.wasPressedThisFrame)
+            return;
+
+        ExecuteTool(tool, cellPosition);
+    }
+
+    private void HandleMobileTouch(ToolType tool)
+    {
+        var touches = Touchscreen.current.touches;
+        int pressedCount = 0;
+        TouchControl onlyPressedTouch = null;
+        TouchControl trackedRelease = null;
+
+        foreach (TouchControl touch in touches)
+        {
+            if (touch.press.isPressed)
+            {
+                pressedCount++;
+                if (pressedCount == 1)
+                    onlyPressedTouch = touch;
+            }
+
+            if (touch.press.wasReleasedThisFrame &&
+                touch.touchId.ReadValue() == trackedTouchId)
+            {
+                trackedRelease = touch;
+            }
+        }
+
+        // Pinch / multi-touch must never cultivate or plant.
+        if (pressedCount > 1)
+        {
+            canTapWorld = false;
+            blockedByMultiTouch = true;
+            ClearPreview();
+            return;
+        }
+
+        if (pressedCount == 1)
+        {
+            int id = onlyPressedTouch.touchId.ReadValue();
+            Vector2 position = onlyPressedTouch.position.ReadValue();
+
+            if (onlyPressedTouch.press.wasPressedThisFrame)
+            {
+                trackedTouchId = id;
+                trackedTouchStart = position;
+                trackedTouchStartTime = Time.unscaledTime;
+                canTapWorld = !blockedByMultiTouch && !IsScreenPointOverUI(position);
+            }
+            else if (trackedTouchId != id)
+            {
+                // If a gesture starts while the component is not tracking,
+                // don't retroactively turn it into a planting tap.
+                trackedTouchId = id;
+                canTapWorld = false;
+            }
+
+            if (Vector2.Distance(trackedTouchStart, position) > maxTapMovementPixels ||
+                Time.unscaledTime - trackedTouchStartTime > maxTapDurationSeconds)
+            {
+                canTapWorld = false;
+            }
+
+            if (!canTapWorld || blockedByMultiTouch || IsScreenPointOverUI(position) ||
+                !TryGetScreenCell(position, out Vector3Int previewCell))
+            {
+                ClearPreview();
+                return;
+            }
+
+            UpdatePreview(tool, previewCell);
+            return;
+        }
+
+        // A valid tap is executed on RELEASE, not on initial press.
+        // This prevents one-finger camera pan from accidentally planting.
+        ClearPreview();
+        if (trackedRelease != null && canTapWorld && !blockedByMultiTouch)
+        {
+            Vector2 releasePosition = trackedRelease.position.ReadValue();
+            bool isQuickTap =
+                Vector2.Distance(trackedTouchStart, releasePosition) <= maxTapMovementPixels &&
+                Time.unscaledTime - trackedTouchStartTime <= maxTapDurationSeconds;
+
+            if (isQuickTap && !IsScreenPointOverUI(releasePosition) &&
+                TryGetScreenCell(releasePosition, out Vector3Int tapCell))
+            {
+                ExecuteTool(tool, tapCell);
+            }
+        }
+
+        ResetTouchTracking();
+    }
+
+    private void ResetTouchTracking()
+    {
+        trackedTouchId = -1;
+        trackedTouchStart = Vector2.zero;
+        trackedTouchStartTime = 0f;
+        canTapWorld = false;
+        blockedByMultiTouch = false;
+    }
+
+    private bool TryGetScreenCell(Vector2 screenPosition, out Vector3Int cellPosition)
+    {
+        cellPosition = Vector3Int.zero;
+        if (mainCamera == null || farmSoilTilemap == null) return false;
+
+        float distance = Mathf.Abs(mainCamera.transform.position.z -
+                                    farmSoilTilemap.transform.position.z);
+        Vector3 worldPosition = mainCamera.ScreenToWorldPoint(
+            new Vector3(screenPosition.x, screenPosition.y, distance));
+        cellPosition = farmSoilTilemap.WorldToCell(worldPosition);
+        return true;
+    }
+
+    private bool IsPointerOverUI()
+    {
+        return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+    }
+
+    private bool IsScreenPointOverUI(Vector2 screenPosition)
+    {
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem == null) return false;
+
+        PointerEventData pointer = new PointerEventData(eventSystem)
+        {
+            position = screenPosition
+        };
+        touchUIRaycasts.Clear();
+        eventSystem.RaycastAll(pointer, touchUIRaycasts);
+        return touchUIRaycasts.Count > 0;
+    }
+
+    private void ExecuteTool(ToolType tool, Vector3Int cellPosition)
+    {
+        switch (tool)
         {
             case ToolType.Hoe: TryCreateFarmPlot(cellPosition); break;
             case ToolType.Seed: TryUseSeed(cellPosition); break;
@@ -124,23 +294,6 @@ public class FarmPlotManager : MonoBehaviour
             case ToolType.Hand: TryUseHand(cellPosition); break;
             case ToolType.RemoveFarm: TryRemoveFarmPlot(cellPosition); break;
         }
-    }
-
-    private bool TryGetMouseCell(out Vector3Int cellPosition)
-    {
-        cellPosition = Vector3Int.zero;
-        if (mainCamera == null || farmSoilTilemap == null) return false;
-
-        Vector2 mousePosition = Mouse.current.position.ReadValue();
-        float distance = Mathf.Abs(mainCamera.transform.position.z - farmSoilTilemap.transform.position.z);
-        Vector3 worldPosition = mainCamera.ScreenToWorldPoint(new Vector3(mousePosition.x, mousePosition.y, distance));
-        cellPosition = farmSoilTilemap.WorldToCell(worldPosition);
-        return true;
-    }
-
-    private bool IsPointerOverUI()
-    {
-        return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
     }
 
     private void UpdatePreview(ToolType tool, Vector3Int cellPosition)
@@ -454,6 +607,12 @@ public class FarmPlotManager : MonoBehaviour
             SavePlotsToCloud();
             Debug.Log("[FarmPlotManager] Đã diệt sạch bọ toàn nông trại sau khi Win Minigame!");
         }
+    }
+
+    private void OnDisable()
+    {
+        ResetTouchTracking();
+        ClearPreview();
     }
 
     // Tự động được gọi khi Scene hiện tại bị hủy (chuyển Scene)
