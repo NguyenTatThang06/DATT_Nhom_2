@@ -32,10 +32,17 @@ public class MiniGame6Manager : MonoBehaviour
     private int missCount;
     private bool failed;
     private bool manuallyPaused;
-    private GameObject pauseButtonObject;
-    private GameObject pauseOverlay;
-    private GameObject pauseChoicesRoot;
-    private GameObject quitConfirmationRoot;
+    // UI là GameObject đặt sẵn trong Scene; không tự tạo ở runtime.
+    [Header("Scene UI - Menu")]
+    [SerializeField] private GameObject pauseButtonObject;
+    [SerializeField] private GameObject pauseOverlay;
+    [SerializeField] private GameObject pauseChoicesRoot;
+    [SerializeField] private GameObject restartConfirmationRoot;
+    [SerializeField] private GameObject quitConfirmationRoot;
+
+    [Header("Scene UI - Thất bại")]
+    [SerializeField] private GameObject losePanel;
+    [SerializeField] private TextMeshProUGUI loseText;
 
     public int MissCount => missCount;
     public bool Failed => failed;
@@ -64,6 +71,7 @@ public class MiniGame6Manager : MonoBehaviour
 
     private void Start()
     {
+        InitializeSceneMenus();
         if (summaryPanel) summaryPanel.SetActive(false);
         UpdateLifeIcons();
         var valid = new List<MusicSheetData>();
@@ -101,7 +109,6 @@ public class MiniGame6Manager : MonoBehaviour
         cursorImage.color = new Color(0.25f, 0.15f, 0.07f, 0.85f);
         cursorImage.raycastTarget = false;
         if (timeSlider) { timeSlider.minValue = 0; timeSlider.maxValue = 1; timeSlider.interactable = false; }
-        BuildPauseUI();
         initialized = true;
         BeginSegment();
     }
@@ -356,7 +363,18 @@ public class MiniGame6Manager : MonoBehaviour
         Minigame6Bridge.lastGame6Result = false;
         if (pauseButtonObject) pauseButtonObject.SetActive(false);
         if (pauseOverlay) pauseOverlay.SetActive(false);
-        ShowSummary("THẤT BẠI!\nBạn đã sai 3 lần.\nVật nuôi chưa được giải tỏa căng thẳng.\nTrở về Farm để nhận Debuff.");
+        const string message = "THẤT BẠI!\nBạn đã sai 3 lần.\nVật nuôi chưa được giải tỏa căng thẳng.\nTrở về Farm để nhận Debuff.";
+        if (losePanel)
+        {
+            if (loseText) loseText.text = message;
+            losePanel.SetActive(true);
+            losePanel.transform.SetAsLastSibling();
+        }
+        else
+        {
+            // Fallback nếu LosePanel chưa được gán trong Scene.
+            ShowSummary(message);
+        }
     }
 
     private void CompleteSong()
@@ -412,14 +430,32 @@ public class MiniGame6Manager : MonoBehaviour
     }
 
 
-    // ====================== PAUSE / QUIT UI ======================
-    // UI được tạo tại runtime, không cần sửa Scene hoặc đụng GUID của Prefab.
-    // Những hàm Btn_* cũng có thể nối vào Button tự thiết kế sau này.
+    // ====================== SCENE UI / PAUSE / QUIT ======================
+    // Các nút/Panel được dựng trước trong Scene và gán qua Inspector.
+    private void InitializeSceneMenus()
+    {
+        if (pauseOverlay) pauseOverlay.SetActive(false);
+        if (pauseChoicesRoot) pauseChoicesRoot.SetActive(true);
+        if (restartConfirmationRoot) restartConfirmationRoot.SetActive(false);
+        if (quitConfirmationRoot) quitConfirmationRoot.SetActive(false);
+        if (losePanel) losePanel.SetActive(false);
+        if (pauseButtonObject) pauseButtonObject.SetActive(true);
+
+        if (!pauseButtonObject || !pauseOverlay || !pauseChoicesRoot ||
+            !restartConfirmationRoot || !quitConfirmationRoot || !losePanel)
+        {
+            Debug.LogWarning(
+                "Minigame 6: Thiếu tham chiếu Scene UI của Pause/Restart/Exit/Lose. " +
+                "Hãy kiểm tra Inspector MiniGame6Manager.", this);
+        }
+    }
+
     public void Btn_Pause()
     {
         if (!initialized || completed || failed || returning || manuallyPaused) return;
         manuallyPaused = true;
         if (pauseChoicesRoot) pauseChoicesRoot.SetActive(true);
+        if (restartConfirmationRoot) restartConfirmationRoot.SetActive(false);
         if (quitConfirmationRoot) quitConfirmationRoot.SetActive(false);
         if (pauseOverlay)
         {
@@ -438,11 +474,34 @@ public class MiniGame6Manager : MonoBehaviour
         RefreshSuspension();
     }
 
+    public void Btn_RequestRestart()
+    {
+        if (!manuallyPaused || completed || failed || returning) return;
+        if (pauseChoicesRoot) pauseChoicesRoot.SetActive(false);
+        if (restartConfirmationRoot) restartConfirmationRoot.SetActive(true);
+    }
+
+    public void Btn_CancelRestart()
+    {
+        if (!manuallyPaused || returning) return;
+        if (restartConfirmationRoot) restartConfirmationRoot.SetActive(false);
+        if (pauseChoicesRoot) pauseChoicesRoot.SetActive(true);
+    }
+
+    public void Btn_ConfirmRestart()
+    {
+        if (!manuallyPaused || returning) return;
+        Btn_RestartSong();
+    }
+
     public void Btn_RestartSong()
     {
         if (!initialized || completed || failed || returning) return;
         manuallyPaused = false;
         if (pauseOverlay) pauseOverlay.SetActive(false);
+        if (restartConfirmationRoot) restartConfirmationRoot.SetActive(false);
+        if (quitConfirmationRoot) quitConfirmationRoot.SetActive(false);
+        if (pauseChoicesRoot) pauseChoicesRoot.SetActive(true);
         segmentIndex = 0;
         missCount = 0;
         UpdateLifeIcons();
@@ -461,6 +520,7 @@ public class MiniGame6Manager : MonoBehaviour
 
     public void Btn_CancelQuit()
     {
+        if (!manuallyPaused || returning) return;
         if (pauseChoicesRoot) pauseChoicesRoot.SetActive(true);
         if (quitConfirmationRoot) quitConfirmationRoot.SetActive(false);
     }
@@ -470,107 +530,6 @@ public class MiniGame6Manager : MonoBehaviour
         if (!manuallyPaused || returning) return;
         // Bỏ dở bài = Thua. Bridge snapshot vẫn giữ nguyên chuồng đã mở.
         Btn_ReturnToFarm();
-    }
-
-    private void BuildPauseUI()
-    {
-        Canvas canvas = noteContainer.GetComponentInParent<Canvas>();
-        if (!canvas)
-        {
-            Debug.LogWarning("Minigame 6: không tìm thấy Canvas để tạo nút Pause.", this);
-            return;
-        }
-
-        Transform host = canvas.rootCanvas ? canvas.rootCanvas.transform : canvas.transform;
-        var pauseButton = CreateActionButton(host, "MG6_PauseButton", "TẠM DỪNG",
-            new Vector2(165, 75), new Vector2(-150, -85), Btn_Pause);
-        RectTransform buttonRect = pauseButton.GetComponent<RectTransform>();
-        buttonRect.anchorMin = buttonRect.anchorMax = Vector2.one;
-        pauseButtonObject = pauseButton.gameObject;
-
-        RectTransform overlay = NewColoredRect("MG6_PauseOverlay", host,
-            new Color(0f, 0f, 0f, 0.72f));
-        overlay.anchorMin = Vector2.zero;
-        overlay.anchorMax = Vector2.one;
-        overlay.offsetMin = overlay.offsetMax = Vector2.zero;
-        pauseOverlay = overlay.gameObject;
-
-        RectTransform window = NewColoredRect("PauseWindow", overlay,
-            new Color(0.15f, 0.22f, 0.18f, 1f));
-        window.anchorMin = window.anchorMax = new Vector2(0.5f, 0.5f);
-        window.anchoredPosition = Vector2.zero;
-        window.sizeDelta = new Vector2(750f, 600f);
-
-        pauseChoicesRoot = NewPlainRect("PauseChoices", window).gameObject;
-        quitConfirmationRoot = NewPlainRect("QuitConfirmation", window).gameObject;
-
-        CreateMenuLabel(pauseChoicesRoot.transform, "PauseTitle", "TẠM DỪNG",
-            new Vector2(0f, 215f), new Vector2(620f, 80f), 45);
-        CreateActionButton(pauseChoicesRoot.transform, "Resume", "Tiếp tục",
-            new Vector2(490f, 95f), new Vector2(0f, 100f), Btn_Resume);
-        CreateActionButton(pauseChoicesRoot.transform, "Restart", "Chơi lại bài",
-            new Vector2(490f, 95f), new Vector2(0f, -20f), Btn_RestartSong);
-        CreateActionButton(pauseChoicesRoot.transform, "Quit", "Thoát về Farm",
-            new Vector2(490f, 95f), new Vector2(0f, -140f), Btn_RequestQuit);
-
-        CreateMenuLabel(quitConfirmationRoot.transform, "QuitWarning",
-            "Thoát giữa chừng sẽ bị tính THUA!\nChuồng sẽ nhận Debuff.",
-            new Vector2(0f, 105f), new Vector2(650f, 165f), 38);
-        CreateActionButton(quitConfirmationRoot.transform, "CancelQuit", "Quay lại",
-            new Vector2(490f, 90f), new Vector2(0f, -85f), Btn_CancelQuit);
-        CreateActionButton(quitConfirmationRoot.transform, "ConfirmQuit", "Xác nhận thoát",
-            new Vector2(490f, 90f), new Vector2(0f, -200f), Btn_ConfirmQuit);
-
-        pauseOverlay.SetActive(false);
-    }
-
-    private static RectTransform NewPlainRect(string name, Transform parent)
-    {
-        var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = new Vector2(740f, 590f);
-        return rect;
-    }
-
-    private static RectTransform NewColoredRect(string name, Transform parent, Color color)
-    {
-        var rect = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.GetComponent<Image>().color = color;
-        return rect;
-    }
-
-    private Button CreateActionButton(Transform parent, string name, string label,
-        Vector2 size, Vector2 position, UnityEngine.Events.UnityAction action)
-    {
-        RectTransform rect = NewColoredRect(name, parent, new Color(0.24f, 0.42f, 0.31f, 1f));
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-        Button button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = rect.GetComponent<Image>();
-        button.onClick.AddListener(action);
-        CreateMenuLabel(rect, "Label", label, Vector2.zero, size, 33);
-        return button;
-    }
-
-    private void CreateMenuLabel(Transform parent, string name, string content,
-        Vector2 position, Vector2 size, float fontSize)
-    {
-        var label = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI))
-            .GetComponent<TextMeshProUGUI>();
-        label.transform.SetParent(parent, false);
-        label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-        label.rectTransform.anchoredPosition = position;
-        label.rectTransform.sizeDelta = size;
-        label.text = content;
-        label.fontSize = fontSize;
-        label.alignment = TextAlignmentOptions.Center;
-        label.color = Color.white;
-        if (resultText && resultText.font) label.font = resultText.font;
-        label.raycastTarget = false;
     }
     // ===========================================================
 
