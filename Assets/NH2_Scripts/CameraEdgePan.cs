@@ -22,6 +22,23 @@ public class CameraController2D : MonoBehaviour
     private float zoomVelocity;
 
     private bool isDragging;
+    private bool isZooming;
+    private float lastAppliedZoom;
+
+    private bool HasActiveTouch()
+    {
+        if (Touchscreen.current == null) return false;
+        foreach (var touch in Touchscreen.current.touches)
+            if (touch.press.isPressed) return true;
+        return false;
+    }
+
+    private void OnEnable()
+    {
+        isDragging = false;
+        isZooming = false;
+        zoomVelocity = 0f;
+    }
 
     private void Awake()
     {
@@ -54,6 +71,21 @@ public class CameraController2D : MonoBehaviour
 
     private void Update()
     {
+        if (cam == null) return;
+
+        // Touch, bounds and scripted zoom own the camera until the next mouse scroll.
+        if (HasActiveTouch())
+        {
+            isDragging = false;
+            isZooming = false;
+            zoomVelocity = 0f;
+            return;
+        }
+        if (isZooming && !Mathf.Approximately(cam.orthographicSize, lastAppliedZoom))
+        {
+            isZooming = false;
+            zoomVelocity = 0f;
+        }
         HandleCameraDrag();
         HandleCameraZoom();
     }
@@ -149,6 +181,9 @@ public class CameraController2D : MonoBehaviour
 
         // Scroll lên = zoom gần
         // Scroll xuống = zoom xa
+        if (!isZooming)
+            targetZoom = cam.orthographicSize;
+        isZooming = true;
         targetZoom -= zoomAmount;
 
         targetZoom = Mathf.Clamp(
@@ -171,7 +206,7 @@ public class CameraController2D : MonoBehaviour
 
     private void HandleSmoothZoom()
     {
-        if (cam == null)
+        if (cam == null || !isZooming || HasActiveTouch())
             return;
 
         cam.orthographicSize = Mathf.SmoothDamp(
@@ -180,5 +215,12 @@ public class CameraController2D : MonoBehaviour
             ref zoomVelocity,
             zoomSmoothTime
         );
+        lastAppliedZoom = cam.orthographicSize;
+        if (Mathf.Abs(lastAppliedZoom - targetZoom) < 0.001f)
+        {
+            cam.orthographicSize = targetZoom;
+            isZooming = false;
+            zoomVelocity = 0f;
+        }
     }
 }
