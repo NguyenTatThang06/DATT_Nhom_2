@@ -1,4 +1,5 @@
 
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -34,16 +35,17 @@ public class MinigameGuideUI : MonoBehaviour
     private MinigamePortal currentPortal;
 
     private int currentPageIndex = 0;
-
-    // Khi true, nút SKIP sẽ luôn giữ thành START
-    // kể cả khi người chơi quay lại trang trước
     private bool hasViewedAllPages = false;
-
     private bool isStarting = false;
+
+    // Hành động bắt đầu riêng cho Minigame 6.
+    private Func<bool> customStartAction;
+
+    public bool IsGuideOpen =>
+        guidePanel != null && guidePanel.activeInHierarchy;
 
     private void Awake()
     {
-        // Đăng ký sự kiện cho các nút
         if (previousButton != null)
             previousButton.onClick.AddListener(ShowPreviousPage);
 
@@ -62,7 +64,6 @@ public class MinigameGuideUI : MonoBehaviour
         if (readyButton != null)
             readyButton.onClick.AddListener(OnReadyPressed);
 
-        // Tắt giao diện khi bắt đầu
         if (guidePanel != null)
             guidePanel.SetActive(false);
 
@@ -72,7 +73,6 @@ public class MinigameGuideUI : MonoBehaviour
 
     private void OnDestroy()
     {
-        // Gỡ đăng ký sự kiện để tránh đăng ký lặp
         if (previousButton != null)
             previousButton.onClick.RemoveListener(ShowPreviousPage);
 
@@ -90,30 +90,49 @@ public class MinigameGuideUI : MonoBehaviour
 
         if (readyButton != null)
             readyButton.onClick.RemoveListener(OnReadyPressed);
+
+        customStartAction = null;
     }
 
-    // Mở bảng hướng dẫn cho GameObject được nhấn
+    // ============================================================
+    // OPEN GUIDE - CÁC MINIGAME THÔNG THƯỜNG
+    // ============================================================
+
     public void Open(MinigamePortal portal)
+    {
+        Open(portal, null);
+    }
+
+    // ============================================================
+    // OPEN GUIDE - HỖ TRỢ HÀNH ĐỘNG START RIÊNG
+    // ============================================================
+
+    public void Open(
+        MinigamePortal portal,
+        Func<bool> startAction)
     {
         if (portal == null)
         {
-            Debug.LogError("MinigameGuideUI: Portal không hợp lệ.");
+            Debug.LogError(
+                "MinigameGuideUI: Portal không hợp lệ."
+            );
             return;
         }
 
         if (guidePanel == null)
         {
-            Debug.LogError("MinigameGuideUI: Chưa gán Guide Panel.");
+            Debug.LogError(
+                "MinigameGuideUI: Chưa gán Guide Panel."
+            );
             return;
         }
 
         currentPortal = portal;
+        customStartAction = startAction;
 
         currentPageIndex = 0;
-
         isStarting = false;
 
-        // Chỉ có một trang thì trang đó đã được hiển thị ngay
         hasViewedAllPages =
             portal.GuidePages != null &&
             portal.GuidePages.Count == 1;
@@ -121,21 +140,24 @@ public class MinigameGuideUI : MonoBehaviour
         if (readyConfirmPanel != null)
             readyConfirmPanel.SetActive(false);
 
-        if (guidePanel.activeSelf == false)
-            guidePanel.SetActive(true);
+        guidePanel.SetActive(true);
 
         if (guideHeaderText != null)
         {
-            guideHeaderText.text = portal.MinigameDisplayName;
+            guideHeaderText.text =
+                portal.MinigameDisplayName;
         }
 
         DisplayCurrentPage();
     }
 
-    // Chuyển về trang trước
+    // ============================================================
+    // PAGE NAVIGATION
+    // ============================================================
+
     private void ShowPreviousPage()
     {
-        if (currentPortal == null)
+        if (currentPortal == null || isStarting)
             return;
 
         if (currentPageIndex <= 0)
@@ -144,15 +166,11 @@ public class MinigameGuideUI : MonoBehaviour
         currentPageIndex--;
 
         DisplayCurrentPage();
-
-        // Không đặt hasViewedAllPages = false ở đây.
-        // Vì vậy START sẽ không quay về SKIP.
     }
 
-    // Chuyển sang trang tiếp theo
     private void ShowNextPage()
     {
-        if (currentPortal == null)
+        if (currentPortal == null || isStarting)
             return;
 
         var pages = currentPortal.GuidePages;
@@ -165,8 +183,6 @@ public class MinigameGuideUI : MonoBehaviour
 
         currentPageIndex++;
 
-        // Khi người chơi tới trang cuối,
-        // đánh dấu đã xem hết hướng dẫn
         if (currentPageIndex == pages.Count - 1)
         {
             hasViewedAllPages = true;
@@ -175,7 +191,10 @@ public class MinigameGuideUI : MonoBehaviour
         DisplayCurrentPage();
     }
 
-    // Cập nhật giao diện của trang hiện tại
+    // ============================================================
+    // DISPLAY PAGE
+    // ============================================================
+
     private void DisplayCurrentPage()
     {
         if (currentPortal == null)
@@ -183,9 +202,9 @@ public class MinigameGuideUI : MonoBehaviour
 
         var pages = currentPortal.GuidePages;
 
-        int totalPages = pages != null ? pages.Count : 0;
+        int totalPages =
+            pages != null ? pages.Count : 0;
 
-        // Trường hợp chưa có dữ liệu trang
         if (totalPages == 0)
         {
             if (pageImage != null)
@@ -198,8 +217,10 @@ public class MinigameGuideUI : MonoBehaviour
                 pageTitleText.text = "";
 
             if (pageDescriptionText != null)
+            {
                 pageDescriptionText.text =
                     "Chưa có nội dung hướng dẫn.";
+            }
 
             if (pageNumberText != null)
                 pageNumberText.text = "0 / 0";
@@ -211,56 +232,53 @@ public class MinigameGuideUI : MonoBehaviour
             return;
         }
 
-        // Giữ chỉ số trang trong giới hạn hợp lệ
         currentPageIndex = Mathf.Clamp(
             currentPageIndex,
             0,
             totalPages - 1
         );
 
-        MinigameGuidePageData page = pages[currentPageIndex];
+        MinigameGuidePageData page =
+            pages[currentPageIndex];
 
         if (page == null)
             return;
 
-        // Hiển thị ảnh
+        // Hiển thị ảnh nếu có.
         if (pageImage != null)
         {
             bool hasImage = page.pageImage != null;
 
-            pageImage.gameObject.SetActive(hasImage);
-
             pageImage.sprite = page.pageImage;
-
             pageImage.preserveAspect = true;
+
+            pageImage.gameObject.SetActive(hasImage);
         }
 
-        // Hiển thị tiêu đề trang
         if (pageTitleText != null)
         {
             pageTitleText.text = page.pageTitle;
         }
 
-        // Hiển thị nội dung
         if (pageDescriptionText != null)
         {
             pageDescriptionText.text =
                 string.IsNullOrWhiteSpace(page.pageDescription)
-                ? "Chưa có nội dung cho trang này."
-                : page.pageDescription;
+                    ? "Chưa có nội dung cho trang này."
+                    : page.pageDescription;
         }
 
-        // Hiển thị số trang
         if (pageNumberText != null)
         {
             pageNumberText.text =
                 $"{currentPageIndex + 1} / {totalPages}";
         }
 
-        // Điều khiển nút Trước và Sau
-        bool canGoPrevious = currentPageIndex > 0;
+        bool canGoPrevious =
+            currentPageIndex > 0;
 
-        bool canGoNext = currentPageIndex < totalPages - 1;
+        bool canGoNext =
+            currentPageIndex < totalPages - 1;
 
         UpdateNavigationButtons(
             canGoPrevious,
@@ -268,7 +286,6 @@ public class MinigameGuideUI : MonoBehaviour
         );
 
         UpdateSkipStartButton();
-
         ResetScrollPosition();
     }
 
@@ -283,7 +300,6 @@ public class MinigameGuideUI : MonoBehaviour
             nextButton.interactable = canGoNext;
     }
 
-    // Đổi chữ SKIP thành START khi đã xem hết
     private void UpdateSkipStartButton()
     {
         if (skipStartButtonText != null)
@@ -293,7 +309,10 @@ public class MinigameGuideUI : MonoBehaviour
         }
     }
 
-    // Người chơi nhấn nút giữa
+    // ============================================================
+    // SKIP / START
+    // ============================================================
+
     private void OnSkipStartPressed()
     {
         if (currentPortal == null || isStarting)
@@ -301,17 +320,18 @@ public class MinigameGuideUI : MonoBehaviour
 
         if (hasViewedAllPages)
         {
-            // Đã xem hết: chuyển Scene ngay
             StartCurrentMinigame();
         }
         else
         {
-            // Chưa xem hết: hỏi xác nhận
             OpenConfirmation();
         }
     }
 
-    // Hiện bảng xác nhận
+    // ============================================================
+    // READY CONFIRMATION
+    // ============================================================
+
     private void OpenConfirmation()
     {
         if (readyConfirmPanel == null)
@@ -319,7 +339,6 @@ public class MinigameGuideUI : MonoBehaviour
             Debug.LogError(
                 "MinigameGuideUI: Chưa gán Ready Confirm Panel."
             );
-
             return;
         }
 
@@ -332,23 +351,21 @@ public class MinigameGuideUI : MonoBehaviour
         readyConfirmPanel.SetActive(true);
     }
 
-    // Nút Close bên trong bảng xác nhận
-    // Chỉ đóng bảng xác nhận, không đóng hướng dẫn
     private void CloseConfirmation()
     {
         if (readyConfirmPanel != null)
-        {
             readyConfirmPanel.SetActive(false);
-        }
     }
 
-    // Nút Ready bên trong bảng xác nhận
     private void OnReadyPressed()
     {
         StartCurrentMinigame();
     }
 
-    // Nút Close chính của bảng hướng dẫn
+    // ============================================================
+    // CLOSE GUIDE
+    // ============================================================
+
     private void CloseGuide()
     {
         if (readyConfirmPanel != null)
@@ -357,31 +374,57 @@ public class MinigameGuideUI : MonoBehaviour
         if (guidePanel != null)
             guidePanel.SetActive(false);
 
-        // Hủy phiên hướng dẫn hiện tại
         currentPortal = null;
+        customStartAction = null;
 
         currentPageIndex = 0;
-
         hasViewedAllPages = false;
-
         isStarting = false;
     }
 
-    // Bắt đầu minigame
+    // ============================================================
+    // START MINIGAME
+    // ============================================================
+
     private void StartCurrentMinigame()
     {
         if (currentPortal == null || isStarting)
             return;
 
-        bool success = currentPortal.StartMinigame();
+        // Ngăn bấm Start nhiều lần.
+        isStarting = true;
 
-        if (success)
+        bool success = false;
+
+        try
         {
-            isStarting = true;
+            if (customStartAction != null)
+            {
+                // Minigame 6 sử dụng hành động riêng.
+                success = customStartAction.Invoke();
+
+                if (!success)
+                {
+                    CloseGuide();
+                }
+            }
+            else
+            {
+                // Các minigame khác giữ nguyên cơ chế cũ.
+                success = currentPortal.StartMinigame();
+            }
+        }
+        finally
+        {
+            if (!success)
+                isStarting = false;
         }
     }
 
-    // Reset vị trí cuộn của phần chữ
+    // ============================================================
+    // RESET SCROLL
+    // ============================================================
+
     private void ResetScrollPosition()
     {
         if (guideScrollRect == null)
