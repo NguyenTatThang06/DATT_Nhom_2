@@ -20,12 +20,17 @@ public class TreeCameraZoom : MonoBehaviour
 
     private Coroutine zoomCoroutine;
     private CameraController2D cameraController;
+    private FarmCameraTouchController touchController;
+    private bool cameraControlLocked;
+    private bool restoreMouseControl;
+    private bool restoreTouchControl;
 
     private void Start()
     {
         if (mainCamera == null) return;
 
         cameraController = mainCamera.GetComponent<CameraController2D>();
+        touchController = mainCamera.GetComponent<FarmCameraTouchController>();
     }
 
     private void Update()
@@ -44,12 +49,21 @@ public class TreeCameraZoom : MonoBehaviour
         if (mainCamera == null || zoomPoint == null) return;
 
         // Lưu vị trí và zoom hiện tại của camera chính
-        normalPosition = mainCamera.transform.position;
-        normalSize = mainCamera.orthographicSize;
+        if (!cameraControlLocked)
+        {
+            normalPosition = mainCamera.transform.position;
+            normalSize = mainCamera.orthographicSize;
+            restoreMouseControl = cameraController != null && cameraController.enabled;
+            restoreTouchControl = touchController != null && touchController.enabled;
+            cameraControlLocked = true;
+        }
 
         // Tạm khóa camera chính
         if (cameraController != null)
             cameraController.enabled = false;
+        // Preserve the tree's scripted framing; resume farm bounds on return.
+        if (touchController != null)
+            touchController.enabled = false;
 
         if (zoomCoroutine != null)
             StopCoroutine(zoomCoroutine);
@@ -61,7 +75,7 @@ public class TreeCameraZoom : MonoBehaviour
 
     public void ZoomOut()
     {
-        if (mainCamera == null) return;
+        if (mainCamera == null || !cameraControlLocked) return;
 
         if (zoomCoroutine != null)
             StopCoroutine(zoomCoroutine);
@@ -103,9 +117,13 @@ public class TreeCameraZoom : MonoBehaviour
         mainCamera.transform.position = targetPosition;
         mainCamera.orthographicSize = targetSize;
 
-        if (restoreController && cameraController != null)
+        if (restoreController)
         {
-            cameraController.enabled = true;
+            if (cameraController != null)
+                cameraController.enabled = restoreMouseControl;
+            if (touchController != null)
+                touchController.enabled = restoreTouchControl;
+            cameraControlLocked = false;
         }
 
         zoomCoroutine = null;

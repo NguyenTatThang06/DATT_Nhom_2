@@ -12,6 +12,7 @@ using UnityEngine.InputSystem.Controls;
 /// This component intentionally does not read mouse input. Keep the existing mouse-drag
 /// and mouse-wheel camera controller enabled for Editor/PC use.
 /// </summary>
+[DefaultExecutionOrder(1000)]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Camera))]
 public sealed class FarmCameraTouchController : MonoBehaviour
@@ -40,6 +41,9 @@ public sealed class FarmCameraTouchController : MonoBehaviour
     [Header("UI Protection")]
     [Tooltip("If any finger in the current gesture started over UI, do not pan or zoom until all fingers are lifted.")]
     [SerializeField] private bool ignoreGestureStartedOverUI = true;
+
+    [Header("Farm Bounds")]
+    [SerializeField] private BoxCollider2D farmBounds;
 
     private sealed class FingerState
     {
@@ -281,10 +285,8 @@ public sealed class FarmCameraTouchController : MonoBehaviour
         float newSize = targetCamera.orthographicSize
                         - normalizedDelta * pinchZoomStrength;
 
-        targetCamera.orthographicSize = Mathf.Clamp(
-            newSize,
-            minOrthographicSize,
-            maxOrthographicSize);
+        GetZoomLimits(out float minSize, out float maxSize);
+        targetCamera.orthographicSize = Mathf.Clamp(newSize, minSize, maxSize);
 
         if (zoomTowardsPinchCenter)
         {
@@ -339,4 +341,61 @@ public sealed class FarmCameraTouchController : MonoBehaviour
         pinchZoomStrength = Mathf.Max(0.01f, pinchZoomStrength);
     }
 #endif
+
+    private void GetZoomLimits(out float minSize, out float maxSize)
+    {
+        minSize = minOrthographicSize;
+        maxSize = maxOrthographicSize;
+        if (farmBounds == null || targetCamera == null) return;
+
+        Bounds bounds = farmBounds.bounds;
+        if (bounds.size.x <= 0f || bounds.size.y <= 0f) return;
+
+        float maxFitSize = Mathf.Min(bounds.extents.y,
+            bounds.extents.x / Mathf.Max(0.01f, targetCamera.aspect));
+        maxSize = Mathf.Min(maxSize, maxFitSize);
+        // A small map must still contain the viewport, even below the configured minimum.
+        minSize = Mathf.Min(minSize, maxSize);
+    }
+
+    private void LateUpdate()
+    {
+        if (targetCamera == null || farmBounds == null)
+            return;
+
+        Bounds bounds = farmBounds.bounds;
+
+        if (bounds.size.x <= 0f || bounds.size.y <= 0f)
+            return;
+
+        float aspect = Mathf.Max(0.01f, targetCamera.aspect);
+
+        GetZoomLimits(out float minSize, out float maxSize);
+
+        targetCamera.orthographicSize = Mathf.Clamp(
+            targetCamera.orthographicSize,
+            minSize,
+            maxSize
+        );
+
+        float halfHeight = targetCamera.orthographicSize;
+        float halfWidth = halfHeight * aspect;
+
+        Vector3 position = targetCamera.transform.position;
+
+        float minX = bounds.min.x + halfWidth;
+        float maxX = bounds.max.x - halfWidth;
+        float minY = bounds.min.y + halfHeight;
+        float maxY = bounds.max.y - halfHeight;
+
+        position.x = minX <= maxX
+            ? Mathf.Clamp(position.x, minX, maxX)
+            : bounds.center.x;
+
+        position.y = minY <= maxY
+            ? Mathf.Clamp(position.y, minY, maxY)
+            : bounds.center.y;
+
+        targetCamera.transform.position = position;
+    }
 }

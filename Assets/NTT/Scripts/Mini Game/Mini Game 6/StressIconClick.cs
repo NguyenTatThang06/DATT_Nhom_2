@@ -11,15 +11,19 @@ public class StressIconClick : MonoBehaviour
     }
 
     private void OnMouseDown()
-    {
-        if (parentPen != null && parentPen.isStressed)
-        {
-            Debug.Log($"[StressIcon] Vào Minigame cứu chuồng {parentPen.penID}");
+{
+    if (parentPen == null || !parentPen.CanStartMinigame())
+        return;
 
-            // Gửi ID của CHUỒNG qua Minigame thay vì 1 con bò
-            Minigame6Bridge.targetAnimalID = parentPen.penID;
-            
-            SceneManager.LoadScene("Mini Game 6"); 
-        }
-    }
+    // Lưu trạng thái chuồng trước khi vào Minigame.
+    Minigame6Bridge.CapturePen(parentPen);
+
+    // Lưu tiến độ chuồng.
+    if (AnimalManager.Instance != null)
+        AnimalManager.Instance.SavePensToCloud();
+
+    Debug.Log($"[StressIcon] Mở Minigame 6 cho chuồng {parentPen.penID}");
+
+    SceneManager.LoadScene("Mini Game 6");
+}
 }
