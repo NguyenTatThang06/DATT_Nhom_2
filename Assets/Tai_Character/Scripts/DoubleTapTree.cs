@@ -6,13 +6,16 @@ public class DoubleTapTree : MonoBehaviour
 {
     [SerializeField] private TreeInteract treeInteract;
     [SerializeField] private float doubleTapTime = 0.35f;
+    [SerializeField] private TreeMinigameGuideUI guideUI;
 
+    private MinigamePortal minigamePortal;
     private Collider2D treeCollider;
     private float lastTapTime = -1f;
 
     private void Awake()
     {
         treeCollider = GetComponent<Collider2D>();
+        minigamePortal = GetComponentInParent<MinigamePortal>();
     }
 
     private void Update()
@@ -64,7 +67,14 @@ public class DoubleTapTree : MonoBehaviour
             lastTapTime >= 0f)
         {
             lastTapTime = -1f;
-            TreeMinigameSession.Open(treeInteract);
+
+            if (guideUI == null || minigamePortal == null)
+            {
+                Debug.LogError("DoubleTapTree: Chưa gán Guide UI hoặc Minigame Portal!");
+                return;
+            }
+
+            guideUI.Open(minigamePortal, treeInteract);
         }
         else
         {
