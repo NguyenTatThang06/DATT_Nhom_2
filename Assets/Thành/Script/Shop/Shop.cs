@@ -30,12 +30,112 @@ public class Shop : MonoBehaviour
         [NonSerialized] public TMP_Text runtimeStateText;
     }
 
+    [Serializable]
+    private class ListingTemplate
+    {
+        [Tooltip("Khung Item mẫu; các UI khác cần nằm bên trong khung này.")]
+        public GameObject root;
+        [Tooltip("UI Image để hiển thị icon Item.")]
+        public Image icon;
+        [Tooltip("TMP Text để hiển thị tên Item.")]
+        public TMP_Text itemNameText;
+        [Tooltip("TMP Text để hiển thị giá Item.")]
+        public TMP_Text priceText;
+        [Tooltip("TMP Text để hiển thị số lượng; bắt buộc với hạt giống.")]
+        public TMP_Text quantityText;
+        [Tooltip("Button mua Item.")]
+        public Button buyButton;
+        [Tooltip("TMP Text nằm trên Button mua.")]
+        public TMP_Text buttonText;
+
+        public bool IsConfigured(bool requireQuantity)
+        {
+            return root != null &&
+                   IsWithinRoot(icon, root) &&
+                   IsWithinRoot(itemNameText, root) &&
+                   IsWithinRoot(priceText, root) &&
+                   IsWithinRoot(buyButton, root) &&
+                   IsWithinRoot(buttonText, root) &&
+                   (!requireQuantity || IsWithinRoot(quantityText, root));
+        }
+
+        public Transform GetListingRoot(Transform content)
+        {
+            Transform listingRoot = icon.transform;
+            Component[] components =
+            {
+                itemNameText,
+                priceText,
+                quantityText,
+                buyButton,
+                buttonText
+            };
+
+            foreach (Component component in components)
+            {
+                if (component == null)
+                {
+                    continue;
+                }
+
+                while (listingRoot != null &&
+                       component.transform != listingRoot &&
+                       !component.transform.IsChildOf(listingRoot))
+                {
+                    listingRoot = listingRoot.parent;
+                }
+            }
+
+            while (listingRoot.parent != null &&
+                   (listingRoot.parent == root.transform ||
+                    listingRoot.parent.IsChildOf(root.transform)) &&
+                   content != listingRoot.parent &&
+                   !content.IsChildOf(listingRoot.parent))
+            {
+                listingRoot = listingRoot.parent;
+            }
+
+            return listingRoot;
+        }
+
+        private static bool IsWithinRoot(Component component, GameObject templateRoot)
+        {
+            return component != null &&
+                   (component.transform == templateRoot.transform ||
+                    component.transform.IsChildOf(templateRoot.transform));
+        }
+    }
+
+    private class ListingView
+    {
+        public GameObject root;
+        public Image icon;
+        public TMP_Text itemNameText;
+        public TMP_Text priceText;
+        public TMP_Text quantityText;
+        public Button buyButton;
+        public TMP_Text buttonText;
+    }
+
     [SerializeField] private PurchaseOption[] purchaseOptions;
     [Header("Tool Shop")]
     [SerializeField] private RectTransform toolContent;
+    [Header("Tool Listing UI")]
+    [Tooltip("Kéo UI mẫu cần câu vào đây và gán các thành phần bên trong.")]
+    [SerializeField] private ListingTemplate toolListingTemplate;
     [Header("Seed Shop")]
     [SerializeField] private RectTransform seedContent;
     [SerializeField] private ItemData[] seedItems;
+    [Header("Seed Listing UI")]
+    [Tooltip("Kéo UI mẫu hạt giống vào đây và gán các thành phần bên trong.")]
+    [SerializeField] private ListingTemplate seedListingTemplate;
+    [Header("Sell Shop")]
+    [SerializeField] private RectTransform sellContent;
+    [Tooltip("Danh sách ItemData Harvest có thể bán; chỉ hiện item đang có trong inventory.")]
+    [SerializeField] private ItemData[] sellItems;
+    [Header("Sell Listing UI")]
+    [Tooltip("Kéo UI mẫu item bán vào đây và gán các thành phần bên trong.")]
+    [SerializeField] private ListingTemplate sellListingTemplate;
     [SerializeField, Min(1)] private int minSeedListings = 3;
     [SerializeField, Min(1)] private int maxSeedListings = 6;
     [SerializeField, Min(1)] private int minSeedStock = 1;
@@ -63,7 +163,14 @@ public class Shop : MonoBehaviour
     private int displayedSeedRefreshSeconds = -1;
     private double nextSeedRefreshTime;
     private bool seedShopInitialized;
+    private bool sellShopInitialized;
+    private bool loggedEmptySellInventory;
     private List<ItemData> availableSeedItems;
+    private readonly Dictionary<string, ItemData> sellItemsById = new Dictionary<string, ItemData>();
+    private readonly HashSet<string> warnedSellItems = new HashSet<string>();
+    private readonly List<GameObject> runtimeSeedListings = new List<GameObject>();
+    private readonly List<GameObject> runtimeToolListings = new List<GameObject>();
+    private readonly List<GameObject> runtimeSellListings = new List<GameObject>();
     private ScrollRect seedScrollRect;
     private EventTrigger.Entry beginDragEntry;
     private EventTrigger.Entry dragEntry;
@@ -99,15 +206,25 @@ public class Shop : MonoBehaviour
 
     private void Start()
     {
+        Debug.Log($"{name}: Shop.Start đang chạy.", this);
         InitializePanelSwipe();
         InitializeToolShop();
         InitializeSeedShop();
 
         if (InventoryManager.Instance == null)
         {
-            Debug.LogError($"{name}: Không tìm thấy InventoryManager trong scene.", this);
+            Debug.LogError(
+                $"{name}: Shop.Start đã chạy nhưng không tìm thấy InventoryManager trong scene.",
+                this);
             return;
         }
+
+        Debug.Log(
+            $"{name}: Bắt đầu khởi tạo Sell Shop. sellContent={(sellContent != null ? sellContent.name : "NULL")}, " +
+            $"sellItems={(sellItems == null ? "NULL" : sellItems.Length.ToString())}.",
+            this);
+        InventoryManager.Instance.OnInventoryChanged += RefreshSellListings;
+        InitializeSellShop();
 
         if (purchaseOptions != null)
         {
@@ -212,11 +329,17 @@ public class Shop : MonoBehaviour
             return;
         }
 
-        ConfigureListingContent(seedContent);
-        scrollRect.horizontal = false;
-        scrollRect.vertical = true;
-        VerticalLayoutGroup seedLayout = seedContent.GetComponent<VerticalLayoutGroup>();
-        seedLayout.padding.top = 56;
+        if (!TryGetListingTemplateRoot(
+                seedListingTemplate,
+                seedContent,
+                true,
+                out Transform seedTemplateRoot))
+        {
+            return;
+        }
+
+        seedTemplateRoot.gameObject.SetActive(false);
+        EnsureListingLayout(seedContent);
         EnsureSeedRefreshCountdown(scrollRect);
         availableSeedItems = availableSeeds;
         seedScrollRect = scrollRect;
@@ -226,15 +349,353 @@ public class Shop : MonoBehaviour
         seedRefreshCoroutine = StartCoroutine(SeedRefreshCountdown());
     }
 
-    private void PopulateSeedListings(List<ItemData> availableSeeds, ScrollRect scrollRect)
+    private void InitializeSellShop()
     {
-        for (int i = seedContent.childCount - 1; i >= 0; i--)
+        if (sellContent == null)
         {
-            Transform child = seedContent.GetChild(i);
-            child.gameObject.SetActive(false);
-            Destroy(child.gameObject);
+            Debug.LogError(
+                $"{name}: Không thể khởi tạo Sell Shop vì chưa gán Sell Content trong Inspector.",
+                this);
+            return;
         }
 
+        if (InventoryManager.Instance == null)
+        {
+            Debug.LogError($"{name}: Không tìm thấy InventoryManager khi khởi tạo Sell Shop.", this);
+            return;
+        }
+
+        if (sellItems == null || sellItems.Length == 0)
+        {
+            Debug.LogError(
+                $"{name}: Chưa gán item nào vào Sell Items. Hãy thêm các ItemData Harvest vào Inspector.",
+                this);
+            return;
+        }
+
+        sellItemsById.Clear();
+        warnedSellItems.Clear();
+        foreach (ItemData item in sellItems)
+        {
+            if (item == null)
+            {
+                Debug.LogError($"{name}: Sell Items có phần tử rỗng (None).", this);
+                continue;
+            }
+
+            if (item.itemType != ItemType.Harvest)
+            {
+                Debug.LogError(
+                    $"{name}: Sell Items chỉ nhận item type Harvest; '{item.itemName}' hiện là {item.itemType}.",
+                    item);
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(item.itemId) || item.sellPrice <= 0)
+            {
+                Debug.LogError(
+                    $"{name}: Harvest '{item.itemName}' thiếu itemId hoặc sellPrice phải lớn hơn 0.",
+                    item);
+                continue;
+            }
+
+            if (sellItemsById.ContainsKey(item.itemId))
+            {
+                Debug.LogWarning(
+                    $"{name}: Sell Items có itemId '{item.itemId}' bị trùng; chỉ dùng '{sellItemsById[item.itemId].name}'.",
+                    item);
+                continue;
+            }
+
+            sellItemsById.Add(item.itemId, item);
+        }
+
+        if (sellItemsById.Count == 0)
+        {
+            Debug.LogError($"{name}: Không có ItemData Harvest hợp lệ trong Sell Items.", this);
+            return;
+        }
+
+        if (sellContent.GetComponentInParent<ScrollRect>(true) == null)
+        {
+            Debug.LogError($"{name}: Sell Content phải nằm bên trong một ScrollRect.", sellContent);
+            return;
+        }
+
+        if (!TryGetListingTemplateRoot(
+                sellListingTemplate,
+                sellContent,
+                true,
+                out Transform sellTemplateRoot,
+                "Sell"))
+        {
+            return;
+        }
+
+        EnsureListingLayout(sellContent);
+        sellTemplateRoot.gameObject.SetActive(false);
+        sellShopInitialized = true;
+        Debug.Log(
+            $"{name}: Sell Shop khởi tạo thành công với {sellItemsById.Count} ItemData Harvest.",
+            this);
+        RefreshSellListings();
+    }
+
+    private void RefreshSellListings()
+    {
+        if (!sellShopInitialized || sellContent == null || InventoryManager.Instance == null)
+        {
+            return;
+        }
+
+        if (runtimeSellListings.Count > 0)
+        {
+            Debug.Log(
+                $"{name}: Đang dọn {runtimeSellListings.Count} sell listing cũ trước khi refresh.",
+                this);
+        }
+
+        DestroyListings(runtimeSellListings);
+
+        Dictionary<string, long> quantitiesById = new Dictionary<string, long>();
+        List<string> inventoryHarvestIds = new List<string>();
+        List<string> otherInventoryItems = new List<string>();
+        int occupiedInventorySlotCount = 0;
+        int inventoryHarvestCount = 0;
+        foreach (InventorySlot slot in InventoryManager.Instance.slots)
+        {
+            if (slot == null || slot.IsEmpty)
+            {
+                continue;
+            }
+
+            occupiedInventorySlotCount++;
+            ItemData item = slot.itemData;
+            if (item.itemType != ItemType.Harvest)
+            {
+                otherInventoryItems.Add(
+                    $"{item.itemName} (type: {item.itemType}, itemId: {item.itemId}, quantity: {slot.quantity})");
+                continue;
+            }
+
+            inventoryHarvestCount++;
+            if (string.IsNullOrWhiteSpace(item.itemId))
+            {
+                WarnSellItemOnce(
+                    $"Harvest '{item.itemName}' đang có trong inventory nhưng chưa có itemId.",
+                    item);
+                continue;
+            }
+
+            if (!inventoryHarvestIds.Contains(item.itemId))
+            {
+                inventoryHarvestIds.Add(item.itemId);
+            }
+
+            if (!sellItemsById.ContainsKey(item.itemId))
+            {
+                WarnSellItemOnce(
+                    $"Harvest '{item.itemName}' (itemId: {item.itemId}) đang có trong kho nhưng chưa được thêm vào Sell Items.",
+                    item);
+                continue;
+            }
+
+            if (!quantitiesById.ContainsKey(item.itemId))
+            {
+                quantitiesById.Add(item.itemId, 0);
+            }
+
+            quantitiesById[item.itemId] += slot.quantity;
+        }
+
+        int listingCount = 0;
+        foreach (KeyValuePair<string, long> itemQuantity in quantitiesById)
+        {
+            ItemData item = sellItemsById[itemQuantity.Key];
+            long quantity = itemQuantity.Value;
+            int sellPrice = item.sellPrice;
+            if (quantity > int.MaxValue || quantity * sellPrice > int.MaxValue)
+            {
+                Debug.LogError(
+                    $"{name}: Không thể hiển thị giá bán của '{item.itemName}' vì vượt giới hạn số nguyên.",
+                    item);
+                continue;
+            }
+
+            if (CreateSellListing(item, (int)quantity, (int)(quantity * sellPrice)))
+            {
+                listingCount++;
+            }
+        }
+
+        LayoutRebuilder.ForceRebuildLayoutImmediate(sellContent);
+        ScrollRect scrollRect = sellContent.GetComponentInParent<ScrollRect>(true);
+        if (scrollRect != null)
+        {
+            scrollRect.verticalNormalizedPosition = 1f;
+        }
+
+        if (listingCount == 0 && inventoryHarvestCount == 0)
+        {
+            if (occupiedInventorySlotCount == 0)
+            {
+                if (!loggedEmptySellInventory)
+                {
+                    Debug.Log(
+                        $"{name}: Sell Shop đang chạy nhưng inventory hiện trống. " +
+                        "Danh sách sẽ được cập nhật khi có item Harvest.",
+                        this);
+                    loggedEmptySellInventory = true;
+                }
+            }
+            else
+            {
+                Debug.LogWarning(
+                    $"{name}: Inventory có {occupiedInventorySlotCount} slot nhưng không có item type Harvest. " +
+                    $"Các item hiện có: {string.Join("; ", otherInventoryItems)}. " +
+                    "Sell chỉ hiển thị ItemData có itemType = Harvest.",
+                    this);
+                loggedEmptySellInventory = true;
+            }
+        }
+        else if (listingCount == 0)
+        {
+            string harvestIds = inventoryHarvestIds.Count == 0
+                ? "không có Harvest nào"
+                : string.Join(", ", inventoryHarvestIds);
+            Debug.LogWarning(
+                $"{name}: Đã chạy RefreshSellListings nhưng không tạo được listing. " +
+                $"Số slot Harvest trong kho: {inventoryHarvestCount}; " +
+                $"Harvest itemId trong kho: {harvestIds}; " +
+                $"Sell Items hợp lệ: {sellItemsById.Count}.",
+                this);
+        }
+        else
+        {
+            loggedEmptySellInventory = false;
+            Debug.Log(
+                $"{name}: RefreshSellListings đã tạo {listingCount} listing từ {inventoryHarvestCount} slot Harvest trong kho.",
+                this);
+        }
+    }
+
+    private bool CreateSellListing(ItemData item, int quantity, int totalPrice)
+    {
+        if (!TryCreateListing(
+                sellListingTemplate,
+                sellContent,
+                true,
+                out ListingView listing,
+                "Sell"))
+        {
+            return false;
+        }
+
+        listing.root.name = $"{item.itemName} Sell Listing";
+        listing.icon.sprite = item.itemIcon;
+        listing.itemNameText.text = item.itemName;
+        listing.priceText.text = $"Sell: {totalPrice} coins";
+        listing.quantityText.text = $"Quantity: {quantity}";
+        listing.buttonText.text = "Sell";
+        listing.buyButton.interactable = true;
+        listing.buyButton.onClick.AddListener(() => SellHarvestItem(item));
+
+        runtimeSellListings.Add(listing.root);
+        listing.root.SetActive(true);
+        Debug.Log(
+            $"{name}: Đã Instantiate '{listing.root.name}' (InstanceID: {listing.root.GetInstanceID()}) " +
+            $"dưới '{GetHierarchyPath(listing.root.transform.parent)}'; " +
+            $"activeSelf={listing.root.activeSelf}, activeInHierarchy={listing.root.activeInHierarchy}.",
+            listing.root);
+        return true;
+    }
+
+    private static string GetHierarchyPath(Transform target)
+    {
+        if (target == null)
+        {
+            return "<no parent>";
+        }
+
+        StringBuilder path = new StringBuilder(target.name);
+        while (target.parent != null)
+        {
+            target = target.parent;
+            path.Insert(0, target.name + "/");
+        }
+
+        return path.ToString();
+    }
+
+    private void WarnSellItemOnce(string message, UnityEngine.Object context)
+    {
+        if (warnedSellItems.Add(message))
+        {
+            Debug.LogWarning($"{name}: {message}", context);
+        }
+    }
+
+    private void SellHarvestItem(ItemData item)
+    {
+        if (item == null || item.itemType != ItemType.Harvest || string.IsNullOrWhiteSpace(item.itemId))
+        {
+            Debug.LogError($"{name}: Không thể bán Harvest không hợp lệ.", this);
+            return;
+        }
+
+        if (InventoryManager.Instance == null)
+        {
+            Debug.LogError($"{name}: Không tìm thấy InventoryManager trong scene.", this);
+            return;
+        }
+
+        if (CoinManager.Instance == null)
+        {
+            Debug.LogError($"{name}: Không tìm thấy CoinManager trong scene.", this);
+            return;
+        }
+
+        long quantity = 0;
+        foreach (InventorySlot slot in InventoryManager.Instance.slots)
+        {
+            if (slot != null && !slot.IsEmpty && slot.itemData.itemId == item.itemId &&
+                slot.itemData.itemType == ItemType.Harvest)
+            {
+                quantity += slot.quantity;
+            }
+        }
+
+        if (quantity <= 0 || quantity > int.MaxValue || item.sellPrice <= 0 ||
+            quantity > int.MaxValue / item.sellPrice)
+        {
+            Debug.LogWarning($"{name}: Không còn số lượng hợp lệ để bán '{item.itemName}'.", item);
+            RefreshSellListings();
+            return;
+        }
+
+        int totalPrice = (int)(quantity * item.sellPrice);
+        if (!InventoryManager.Instance.RemoveItem(item.itemId, (int)quantity))
+        {
+            Debug.LogWarning($"{name}: Không thể xóa '{item.itemName}' khỏi kho để bán.", item);
+            RefreshSellListings();
+            return;
+        }
+
+        CoinManager.Instance.AddCoins(totalPrice);
+    }
+
+    private void PopulateSeedListings(List<ItemData> availableSeeds, ScrollRect scrollRect)
+    {
+        foreach (GameObject listing in runtimeSeedListings)
+        {
+            if (listing != null)
+            {
+                listing.SetActive(false);
+                Destroy(listing);
+            }
+        }
+
+        runtimeSeedListings.Clear();
         List<ItemData> availableListingSeeds = new List<ItemData>(availableSeeds);
         int minimumListings = Mathf.Clamp(minSeedListings, 1, availableListingSeeds.Count);
         int maximumListings = Mathf.Clamp(maxSeedListings, minimumListings, availableListingSeeds.Count);
@@ -251,7 +712,11 @@ public class Shop : MonoBehaviour
             maximumStock = Mathf.Clamp(maximumStock, 1, int.MaxValue - 1);
             int minimumStock = Mathf.Clamp(minSeedStock, 1, maximumStock);
             int stock = UnityEngine.Random.Range(minimumStock, maximumStock + 1);
-            CreateSeedListing(item, stock);
+            GameObject listing = CreateSeedListing(item, stock);
+            if (listing != null)
+            {
+                runtimeSeedListings.Add(listing);
+            }
         }
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(seedContent);
@@ -339,16 +804,17 @@ public class Shop : MonoBehaviour
             return;
         }
 
-        ConfigureListingContent(toolContent);
-        scrollRect.horizontal = false;
-        scrollRect.vertical = true;
-
-        for (int i = toolContent.childCount - 1; i >= 0; i--)
+        if (!TryGetListingTemplateRoot(
+                toolListingTemplate,
+                toolContent,
+                false,
+                out Transform toolTemplateRoot))
         {
-            Transform child = toolContent.GetChild(i);
-            child.gameObject.SetActive(false);
-            Destroy(child.gameObject);
+            return;
         }
+
+        toolTemplateRoot.gameObject.SetActive(false);
+        EnsureListingLayout(toolContent);
 
         HashSet<string> itemIds = new HashSet<string>();
         int listingCount = 0;
@@ -392,8 +858,10 @@ public class Shop : MonoBehaviour
                 continue;
             }
 
-            CreateToolListing(option, item, price);
-            listingCount++;
+            if (CreateToolListing(option, item, price))
+            {
+                listingCount++;
+            }
         }
 
         if (listingCount == 0)
@@ -406,203 +874,192 @@ public class Shop : MonoBehaviour
         scrollRect.verticalNormalizedPosition = 1f;
     }
 
-    private void ConfigureListingContent(RectTransform content)
+    private static void EnsureListingLayout(RectTransform content)
     {
-        content.anchorMin = new Vector2(0f, 1f);
-        content.anchorMax = new Vector2(1f, 1f);
-        content.pivot = new Vector2(0.5f, 1f);
-        content.anchoredPosition = Vector2.zero;
-        content.sizeDelta = Vector2.zero;
-
-        GridLayoutGroup gridLayout = content.GetComponent<GridLayoutGroup>();
-        if (gridLayout != null)
+        if (content.GetComponent<LayoutGroup>() == null)
         {
-            gridLayout.enabled = false;
+            content.gameObject.AddComponent<VerticalLayoutGroup>();
         }
 
-        HorizontalLayoutGroup horizontalLayout = content.GetComponent<HorizontalLayoutGroup>();
-        if (horizontalLayout != null)
+        if (content.GetComponent<ContentSizeFitter>() == null)
         {
-            horizontalLayout.enabled = false;
+            ContentSizeFitter fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         }
-
-        VerticalLayoutGroup layout = content.GetComponent<VerticalLayoutGroup>();
-        if (layout == null)
-        {
-            layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
-        }
-
-        layout.padding = new RectOffset(16, 16, 16, 16);
-        layout.spacing = 12f;
-        layout.childAlignment = TextAnchor.UpperCenter;
-        layout.childControlWidth = true;
-        layout.childControlHeight = true;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = false;
-
-        ContentSizeFitter fitter = content.GetComponent<ContentSizeFitter>();
-        if (fitter == null)
-        {
-            fitter = content.gameObject.AddComponent<ContentSizeFitter>();
-        }
-
-        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
     }
 
-    private void CreateToolListing(PurchaseOption option, ItemData item, int price)
+    private bool CreateToolListing(PurchaseOption option, ItemData item, int price)
     {
-        GameObject row = CreateSeedUiObject($"{item.itemName} Listing", toolContent);
-        Image background = row.AddComponent<Image>();
-        background.color = new Color(0.91f, 0.96f, 0.86f, 1f);
-        background.raycastTarget = false;
+        if (!TryCreateListing(toolListingTemplate, toolContent, false, out ListingView listing))
+        {
+            return false;
+        }
 
-        LayoutElement rowLayout = row.AddComponent<LayoutElement>();
-        rowLayout.minHeight = 160f;
-        rowLayout.preferredHeight = 160f;
-        rowLayout.flexibleWidth = 1f;
+        listing.root.name = $"{item.itemName} Listing";
+        listing.icon.sprite = option.rodData.Icon != null ? option.rodData.Icon : item.itemIcon;
+        listing.itemNameText.text = item.itemName;
+        listing.priceText.text = $"Price: {price} coins";
+        listing.buttonText.text = "Buy";
+        listing.buyButton.interactable = true;
 
-        HorizontalLayoutGroup rowGroup = row.AddComponent<HorizontalLayoutGroup>();
-        rowGroup.padding = new RectOffset(12, 12, 10, 10);
-        rowGroup.spacing = 12f;
-        rowGroup.childAlignment = TextAnchor.MiddleLeft;
-        rowGroup.childControlWidth = true;
-        rowGroup.childControlHeight = true;
-        rowGroup.childForceExpandWidth = false;
-        rowGroup.childForceExpandHeight = false;
-
-        Image icon = CreateSeedUiObject("Icon", row.transform).AddComponent<Image>();
-        icon.sprite = option.rodData.Icon != null ? option.rodData.Icon : item.itemIcon;
-        icon.preserveAspect = true;
-        icon.color = Color.white;
-        AddFixedLayout(icon.gameObject, 112f, 112f);
-
-        GameObject details = CreateSeedUiObject("Details", row.transform);
-        LayoutElement detailsLayout = details.AddComponent<LayoutElement>();
-        detailsLayout.flexibleWidth = 1f;
-        detailsLayout.preferredHeight = 100f;
-
-        VerticalLayoutGroup detailsGroup = details.AddComponent<VerticalLayoutGroup>();
-        detailsGroup.spacing = 8f;
-        detailsGroup.childAlignment = TextAnchor.MiddleLeft;
-        detailsGroup.childControlWidth = true;
-        detailsGroup.childControlHeight = false;
-        detailsGroup.childForceExpandWidth = true;
-        detailsGroup.childForceExpandHeight = false;
-
-        CreateSeedText("Name", details.transform, item.itemName, 25f, 36f, FontStyles.Bold);
-        CreateSeedText(
-            "Price",
-            details.transform,
-            $"Price: {price} coins",
-            21f,
-            30f,
-            FontStyles.Normal);
-
-        GameObject buyObject = CreateSeedUiObject("Buy Button", row.transform);
-        Image buttonImage = buyObject.AddComponent<Image>();
-        buttonImage.color = new Color(0.27f, 0.62f, 0.28f, 1f);
-        Button buyButton = buyObject.AddComponent<Button>();
-        buyButton.targetGraphic = buttonImage;
-        AddFixedLayout(buyObject, 128f, 72f);
-
-        TMP_Text stateText = CreateSeedText(
-            "Label",
-            buyObject.transform,
-            "Buy",
-            23f,
-            0f,
-            FontStyles.Bold);
-        RectTransform labelRect = stateText.rectTransform;
-        labelRect.anchorMin = Vector2.zero;
-        labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = Vector2.zero;
-        labelRect.offsetMax = Vector2.zero;
-        stateText.alignment = TextAlignmentOptions.Center;
-        stateText.color = Color.white;
-
-        option.runtimeButton = buyButton;
-        option.runtimeStateText = stateText;
+        option.runtimeButton = listing.buyButton;
+        option.runtimeStateText = listing.buttonText;
         option.runtimeClickHandler = () => HandlePurchaseButton(option);
-        buyButton.onClick.AddListener(option.runtimeClickHandler);
-
+        listing.buyButton.onClick.AddListener(option.runtimeClickHandler);
+        runtimeToolListings.Add(listing.root);
+        listing.root.SetActive(true);
+        return true;
     }
 
-    private void CreateSeedListing(ItemData item, int stock)
+    private bool TryCreateListing(
+        ListingTemplate template,
+        RectTransform parent,
+        bool requireQuantity,
+        out ListingView listing,
+        string listingType = null)
     {
+        listing = null;
+        if (!TryGetListingTemplateRoot(
+                template,
+                parent,
+                requireQuantity,
+                out Transform templateRoot,
+                listingType))
+        {
+            return false;
+        }
+
+        GameObject root = Instantiate(templateRoot.gameObject, parent, false);
+        listing = new ListingView
+        {
+            root = root,
+            icon = GetClonedComponent(templateRoot, root.transform, template.icon),
+            itemNameText = GetClonedComponent(
+                templateRoot,
+                root.transform,
+                template.itemNameText),
+            priceText = GetClonedComponent(templateRoot, root.transform, template.priceText),
+            quantityText = template.quantityText != null
+                ? GetClonedComponent(templateRoot, root.transform, template.quantityText)
+                : null,
+            buyButton = GetClonedComponent(templateRoot, root.transform, template.buyButton),
+            buttonText = GetClonedComponent(templateRoot, root.transform, template.buttonText)
+        };
+
+        if (listing.icon == null ||
+            listing.itemNameText == null ||
+            listing.priceText == null ||
+            listing.buyButton == null ||
+            listing.buttonText == null ||
+            (requireQuantity && listing.quantityText == null))
+        {
+            Destroy(root);
+            listing = null;
+            Debug.LogError($"{name}: Không thể tìm UI đã gán bên trong bản sao của Template.", this);
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool TryGetListingTemplateRoot(
+        ListingTemplate template,
+        RectTransform content,
+        bool requireQuantity,
+        out Transform templateRoot,
+        string listingType = null)
+    {
+        templateRoot = null;
+        if (template == null || !template.IsConfigured(requireQuantity))
+        {
+            string templateType = string.IsNullOrEmpty(listingType)
+                ? (requireQuantity ? "Seed" : "Tool")
+                : listingType;
+            Debug.LogError(
+                $"{name}: Hãy gán {templateType} Listing Template và đủ UI con trong Inspector.",
+                this);
+            return false;
+        }
+
+        templateRoot = template.GetListingRoot(content);
+        if (templateRoot == null ||
+            content == templateRoot ||
+            content.IsChildOf(templateRoot))
+        {
+            Debug.LogError(
+                $"{name}: Content không được nằm bên trong Listing Template được nhân bản. " +
+                "Hãy gán các UI thành phần nằm trong một khung Item riêng.",
+                content);
+            templateRoot = null;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static T GetClonedComponent<T>(Transform sourceRoot, Transform cloneRoot, T sourceComponent)
+        where T : Component
+    {
+        if (sourceComponent == null)
+        {
+            return null;
+        }
+
+        List<int> childIndices = new List<int>();
+        Transform sourceTransform = sourceComponent.transform;
+        while (sourceTransform != sourceRoot)
+        {
+            if (sourceTransform == null)
+            {
+                return null;
+            }
+
+            childIndices.Add(sourceTransform.GetSiblingIndex());
+            sourceTransform = sourceTransform.parent;
+        }
+
+        Transform cloneTransform = cloneRoot;
+        for (int i = childIndices.Count - 1; i >= 0; i--)
+        {
+            int childIndex = childIndices[i];
+            if (childIndex >= cloneTransform.childCount)
+            {
+                return null;
+            }
+
+            cloneTransform = cloneTransform.GetChild(childIndex);
+        }
+
+        return cloneTransform.GetComponent<T>();
+    }
+
+    private GameObject CreateSeedListing(ItemData item, int stock)
+    {
+        if (!TryCreateListing(seedListingTemplate, seedContent, true, out ListingView listing))
+        {
+            return null;
+        }
+
         int totalPrice = (int)((long)item.sellPrice * stock);
-        GameObject row = CreateSeedUiObject($"{item.itemName} Listing", seedContent);
-        Image background = row.AddComponent<Image>();
-        background.color = new Color(0.91f, 0.96f, 0.86f, 1f);
-        background.raycastTarget = false;
+        listing.root.name = $"{item.itemName} Listing";
+        listing.icon.sprite = item.itemIcon;
+        listing.itemNameText.text = item.itemName;
+        listing.priceText.text = $"Price: {totalPrice} coins";
+        listing.quantityText.text = $"Stock: {stock}";
+        listing.buttonText.text = "Buy";
+        listing.buyButton.interactable = true;
 
-        LayoutElement rowLayout = row.AddComponent<LayoutElement>();
-        rowLayout.minHeight = 160f;
-        rowLayout.preferredHeight = 160f;
-        rowLayout.flexibleWidth = 1f;
+        listing.buyButton.onClick.AddListener(
+            () => PurchaseSeed(
+                item,
+                stock,
+                totalPrice,
+                listing.quantityText,
+                listing.buttonText,
+                listing.buyButton));
 
-        HorizontalLayoutGroup rowGroup = row.AddComponent<HorizontalLayoutGroup>();
-        rowGroup.padding = new RectOffset(12, 12, 10, 10);
-        rowGroup.spacing = 12f;
-        rowGroup.childAlignment = TextAnchor.MiddleLeft;
-        rowGroup.childControlWidth = true;
-        rowGroup.childControlHeight = true;
-        rowGroup.childForceExpandWidth = false;
-        rowGroup.childForceExpandHeight = false;
-
-        Image icon = CreateSeedUiObject("Icon", row.transform).AddComponent<Image>();
-        icon.sprite = item.itemIcon;
-        icon.preserveAspect = true;
-        icon.color = Color.white;
-        AddFixedLayout(icon.gameObject, 112f, 112f);
-
-        GameObject details = CreateSeedUiObject("Details", row.transform);
-        LayoutElement detailsLayout = details.AddComponent<LayoutElement>();
-        detailsLayout.flexibleWidth = 1f;
-        detailsLayout.preferredHeight = 120f;
-
-        VerticalLayoutGroup detailsGroup = details.AddComponent<VerticalLayoutGroup>();
-        detailsGroup.spacing = 4f;
-        detailsGroup.childAlignment = TextAnchor.MiddleLeft;
-        detailsGroup.childControlWidth = true;
-        detailsGroup.childControlHeight = false;
-        detailsGroup.childForceExpandWidth = true;
-        detailsGroup.childForceExpandHeight = false;
-
-        CreateSeedText("Name", details.transform, item.itemName, 25f, 36f, FontStyles.Bold);
-        TMP_Text stockText = CreateSeedText(
-            "Stock",
-            details.transform,
-            $"Stock: {stock}",
-            21f,
-            30f,
-            FontStyles.Normal);
-        CreateSeedText("Price", details.transform, $"Price: {totalPrice} coins", 21f, 30f, FontStyles.Normal);
-
-        GameObject buyObject = CreateSeedUiObject("Buy Button", row.transform);
-        Image buttonImage = buyObject.AddComponent<Image>();
-        buttonImage.color = new Color(0.27f, 0.62f, 0.28f, 1f);
-        Button buyButton = buyObject.AddComponent<Button>();
-        buyButton.targetGraphic = buttonImage;
-        AddFixedLayout(buyObject, 128f, 72f);
-
-        TMP_Text buttonText = CreateSeedText(
-            "Label",
-            buyObject.transform,
-            "Buy",
-            23f,
-            0f,
-            FontStyles.Bold);
-        RectTransform labelRect = buttonText.rectTransform;
-        labelRect.anchorMin = Vector2.zero;
-        labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = Vector2.zero;
-        labelRect.offsetMax = Vector2.zero;
-        buttonText.alignment = TextAlignmentOptions.Center;
-        buttonText.color = Color.white;
-
-        buyButton.onClick.AddListener(
-            () => PurchaseSeed(item, stock, totalPrice, stockText, buttonText, buyButton));
+        listing.root.SetActive(true);
+        return listing.root;
     }
 
     private static GameObject CreateSeedUiObject(string objectName, Transform parent)
@@ -611,15 +1068,6 @@ public class Shop : MonoBehaviour
         gameObject.layer = parent.gameObject.layer;
         gameObject.transform.SetParent(parent, false);
         return gameObject;
-    }
-
-    private static void AddFixedLayout(GameObject gameObject, float width, float height)
-    {
-        LayoutElement layout = gameObject.AddComponent<LayoutElement>();
-        layout.preferredWidth = width;
-        layout.preferredHeight = height;
-        layout.minWidth = width;
-        layout.minHeight = height;
     }
 
     private TMP_Text CreateSeedText(
@@ -1080,6 +1528,11 @@ public class Shop : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (InventoryManager.Instance != null)
+        {
+            InventoryManager.Instance.OnInventoryChanged -= RefreshSellListings;
+        }
+
         if (snapCoroutine != null)
         {
             StopCoroutine(snapCoroutine);
@@ -1109,6 +1562,23 @@ public class Shop : MonoBehaviour
                 }
             }
         }
+
+        DestroyListings(runtimeToolListings);
+        DestroyListings(runtimeSeedListings);
+        DestroyListings(runtimeSellListings);
+    }
+
+    private static void DestroyListings(List<GameObject> listings)
+    {
+        foreach (GameObject listing in listings)
+        {
+            if (listing != null)
+            {
+                Destroy(listing);
+            }
+        }
+
+        listings.Clear();
     }
 
     private static void RemoveSwipeEvent(
