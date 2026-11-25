@@ -56,7 +56,8 @@ public class MiniGame6Manager : MonoBehaviour
     private readonly List<UnityEngine.UI.Image> spawnedNotes = new List<UnityEngine.UI.Image>();
     private TextMeshProUGUI statusText, feedbackText;
     private RectTransform cursor;
-    private string transitionText = "Sẵn sàng";
+    // NOTE: Minigame 6 UI only — English count-in label.
+    private string transitionText = "Get ready";
     private double feedbackUntil;
     public int SegmentIndex => segmentIndex;
     public RhythmAttempt CurrentAttempt => attempt;
@@ -81,7 +82,8 @@ public class MiniGame6Manager : MonoBehaviour
         if (valid.Count == 0 || !noteContainer || !notePrefab || !musicSource || !sfxSource)
         {
             Debug.LogError("Minigame 6: missing valid rhythm sheet or scene references.", this);
-            ShowSummary("Chưa cấu hình bản nhạc rhythm.\nVui lòng kiểm tra MusicSheetData.");
+            // NOTE: Minigame 6 UI only — English setup-error copy.
+            ShowSummary("Song unavailable.\nCheck the rhythm sheet setup.");
             return;
         }
         currentSheet = valid[Random.Range(0, valid.Count)];
@@ -93,15 +95,12 @@ public class MiniGame6Manager : MonoBehaviour
         countInSource.volume = musicSource.volume;
         var layout = noteContainer.GetComponent<UnityEngine.UI.LayoutGroup>();
         if (layout) layout.enabled = false;
+        // NOTE: Minigame 6 UI only — Position runtime labels above and below the note lane.
         statusText = MakeText("RhythmStatus", noteContainer,
-            new Vector2(0.5f, 0.70f), new Vector2(1400, 60), 36);
+            new Vector2(0.5f, 0.80f), new Vector2(1450, 60), 46);
 
         feedbackText = MakeText("RhythmFeedback", noteContainer,
-            new Vector2(0.5f, 0.30f), new Vector2(1400, 50), 30);
-
-        // Đổi màu sau khi đã tạo hai Text
-        statusText.color = Color.white;
-        feedbackText.color = Color.white;
+            new Vector2(0.5f, 0.20f), new Vector2(1450, 60), 40);
         cursor = new GameObject("BeatCursor", typeof(RectTransform), typeof(UnityEngine.UI.Image)).GetComponent<RectTransform>();
         cursor.SetParent(noteContainer, false);
         cursor.sizeDelta = new Vector2(5, 100);
@@ -231,10 +230,8 @@ public class MiniGame6Manager : MonoBehaviour
 
         cursor.SetAsLastSibling();
 
-        feedbackText.text =
-            $"Chạm đúng màu khi vạch tới nốt • " +
-            $"Perfect ±{RhythmAttempt.PerfectWindow:0.00}s • " +
-            $"Good ±{RhythmAttempt.GoodWindow:0.00}s";
+        // NOTE: Minigame 6 UI only — Shorten instruction without changing timing windows.
+        feedbackText.text = "Tap the matching color when the line reaches the note.";
 
         feedbackUntil = start;
         UpdateVisuals(AudioSettings.dspTime);
@@ -252,7 +249,8 @@ public class MiniGame6Manager : MonoBehaviour
         var boundary = attempt.Tick(now);
         if (!wasFailed && attempt.Failed)
         {
-            RegisterMiss("Bỏ lỡ nốt");
+            // NOTE: Minigame 6 UI only — English player-facing status.
+            RegisterMiss("Note missed");
             if (failed) return;
         }
         
@@ -269,7 +267,8 @@ public class MiniGame6Manager : MonoBehaviour
                     return;
                 }
 
-                transitionText = "Hoàn thành đoạn trước!";
+                // NOTE: Minigame 6 UI only — English player-facing status.
+                transitionText = "Section cleared";
 
                 // Full Song: không dừng nhạc, không đếm nhịp lại.
                 // Nhạc cũ: vẫn sử dụng cơ chế chuyển đoạn cũ.
@@ -279,7 +278,8 @@ public class MiniGame6Manager : MonoBehaviour
             }
             else
             {
-                transitionText = "Thử lại đoạn này";
+                // NOTE: Minigame 6 UI only — English player-facing status.
+                transitionText = "Retry";
 
                 // Thất bại: đếm nhịp và phát lại đoạn hiện tại.
                 BeginSegment();
@@ -297,14 +297,15 @@ public class MiniGame6Manager : MonoBehaviour
         cursor.anchorMin = cursor.anchorMax = new Vector2(BeatX(progress), 0.5f);
         cursor.anchoredPosition = Vector2.zero;
         if (timeSlider) timeSlider.value = Mathf.Clamp01(progress);
-        string prefix = $"Đoạn {segmentIndex + 1}/{currentSheet.segments.Length} • Sai {missCount}/{maxMisses}";
+        // NOTE: Minigame 6 UI only — English section, misses and count-in display.
+        string prefix = $"Section {segmentIndex + 1}/{currentSheet.segments.Length}  ·  Miss {missCount}/{maxMisses}";
         if (now < attempt.StartDsp)
         {
             int remaining = Mathf.Clamp(Mathf.CeilToInt((float)((attempt.StartDsp - now) / attempt.SecondsPerBeat)), 1, currentSheet.countInBeats);
-            statusText.text = $"{prefix} • {transitionText} • {remaining}";
+            statusText.text = $"{prefix}  ·  {transitionText}  ·  Count-in {remaining}";
         }
-        else statusText.text = attempt.Failed ? $"{prefix} • Chờ hết đoạn để thử lại" : $"{prefix} • Biểu diễn!";
-        if (now > feedbackUntil && !attempt.Failed) feedbackText.text = "Chạm khi vạch tới nốt";
+        else statusText.text = attempt.Failed ? $"{prefix}  ·  Retry after this section" : $"{prefix}  ·  Play!";
+        if (now > feedbackUntil && !attempt.Failed) feedbackText.text = "Tap the matching color when the line reaches the note.";
     }
 
     public void OnInputButtonPressed(int buttonID)
@@ -318,12 +319,14 @@ public class MiniGame6Manager : MonoBehaviour
         sfxSource.PlayOneShot(currentSheet.performanceNotes[buttonID], 0.85f);
         if (judgment == RhythmAttempt.Judgment.Miss)
         {
-            RegisterMiss("Sai nốt hoặc sai nhịp");
+            // NOTE: Minigame 6 UI only — English player-facing status.
+            RegisterMiss("Wrong color or timing");
             return;
         }
         spawnedNotes[index].color = Color.Lerp(NoteColor(buttonID), Color.white, 0.65f);
         spawnedNotes[index].transform.localScale = Vector3.one * 0.85f;
-        feedbackText.text = judgment == RhythmAttempt.Judgment.Perfect ? "Perfect!" : "Good!";
+        // NOTE: Minigame 6 UI only — Color only for existing hit feedback.
+        feedbackText.text = judgment == RhythmAttempt.Judgment.Perfect ? "<color=#42852C>Perfect!</color>" : "<color=#A76B00>Good!</color>";
         feedbackUntil = now + 0.45;
     }
 
@@ -350,7 +353,8 @@ public class MiniGame6Manager : MonoBehaviour
 
     private void ShowMiss(string reason)
     {
-        feedbackText.text = $"Miss • {reason} • Sai {missCount}/{maxMisses} • Chơi lại đoạn";
+        // NOTE: Minigame 6 UI only — English player-facing status.
+        feedbackText.text = $"<color=#C93636>Miss</color>  ·  {reason}  ·  Retry this section";
         if (attempt != null && attempt.NextNote < spawnedNotes.Count)
             spawnedNotes[attempt.NextNote].color = Color.gray;
     }
@@ -363,7 +367,8 @@ public class MiniGame6Manager : MonoBehaviour
         Minigame6Bridge.lastGame6Result = false;
         if (pauseButtonObject) pauseButtonObject.SetActive(false);
         if (pauseOverlay) pauseOverlay.SetActive(false);
-        const string message = "THẤT BẠI!\nBạn đã sai 3 lần.\nVật nuôi chưa được giải tỏa căng thẳng.\nTrở về Farm để nhận Debuff.";
+        // NOTE: Minigame 6 UI only — Show the existing debuff in the result copy.
+        string message = $"<size=68><color=#FFFFFF>Stress Relief Failed!</color></size>\nYou reached the miss limit ({missCount}/{maxMisses}).\n\nProduction Time +20%\nProduct Yield -10%";
         if (losePanel)
         {
             if (loseText) loseText.text = message;
@@ -386,7 +391,8 @@ public class MiniGame6Manager : MonoBehaviour
         if (pauseOverlay) pauseOverlay.SetActive(false);
         Minigame6Bridge.lastGame6Result = true;
         if (currentSheet.victoryMusic) musicSource.PlayOneShot(currentSheet.victoryMusic);
-        ShowSummary("BIỂU DIỄN THÀNH CÔNG!\nHoàn thành tất cả các đoạn.\nVật nuôi sản xuất nhanh hơn và nhiều hơn.");
+        // NOTE: Minigame 6 UI only — Show the existing buff in the result copy.
+        ShowSummary("<size=68><color=#FFFFFF>Stress Relieved!</color></size>\nYour animals are relaxed again!\n\nProduction Time -20%\nProduct Yield +10%");
     }
 
     private void ShowSummary(string message)
@@ -415,7 +421,8 @@ public class MiniGame6Manager : MonoBehaviour
         if (shouldSuspend == suspended) return;
         suspended = shouldSuspend;
         if (suspended) StopAudio();
-        else { transitionText = "Tiếp tục — chuẩn bị lại"; BeginSegment(); }
+        // NOTE: Minigame 6 UI only — English resume count-in label.
+        else { transitionText = "Resuming"; BeginSegment(); }
     }
     private void StopAudio()
     {
@@ -506,7 +513,8 @@ public class MiniGame6Manager : MonoBehaviour
         missCount = 0;
         UpdateLifeIcons();
         StopAudio();
-        transitionText = "Bắt đầu lại bài";
+        // NOTE: Minigame 6 UI only — English player-facing status.
+        transitionText = "Song restarted";
         suspended = applicationPaused || applicationUnfocused;
         if (!suspended) BeginSegment();
     }
@@ -543,7 +551,7 @@ public class MiniGame6Manager : MonoBehaviour
         if (resultText && resultText.font) text.font = resultText.font;
         text.fontSize = fontSize;
         text.alignment = TextAlignmentOptions.Center;
-        text.color = new Color(0.22f, 0.12f, 0.06f);
+        text.color = Color.white;
         text.raycastTarget = false;
         return text;
     }
