@@ -36,8 +36,8 @@ public class CircleNote : MonoBehaviour
 
     private RectTransform rectTransform;
     private Image circleImage;
-    private Vector2 startPosition;
-    private Vector2 targetPosition;
+    private Vector3 startPosition;
+    private Vector3 targetPosition;
     private Vector2 fallDirection;
 
     private Button button;
@@ -69,8 +69,8 @@ public class CircleNote : MonoBehaviour
         rectTransform = GetComponent<RectTransform>();
         circleImage = GetComponent<Image>();
 
-        startPosition = rectTransform.anchoredPosition;
-        targetPosition = targetCircle.anchoredPosition;
+        startPosition = rectTransform.position;
+        targetPosition = targetCircle.position;
         fallDirection = (targetPosition - startPosition).normalized;
 
         normalColor = circleImage.color;
@@ -92,7 +92,7 @@ public class CircleNote : MonoBehaviour
 
         if (isRottenApple && progress >= 1f)
         {
-            rectTransform.anchoredPosition += Vector2.down * 500f * Time.deltaTime;
+            rectTransform.position += Vector3.down * 500f * Time.deltaTime;
 
             if (Mathf.Abs(rectTransform.anchoredPosition.y) > 2000f)
             {
@@ -103,7 +103,7 @@ public class CircleNote : MonoBehaviour
         }
         else
         {
-            rectTransform.anchoredPosition = Vector2.Lerp(startPosition, targetPosition, progress);
+            rectTransform.position = Vector3.Lerp(startPosition, targetPosition, progress);
         }
 
         canGood = false;

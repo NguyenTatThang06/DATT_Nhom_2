@@ -1,0 +1,10 @@
+ANIMATION KHUNG SONG NUOC - UNITY
+
+1) Song_Nuoc_Mem_Loop.gif: xem truoc animation vong lap 16 frame, 160ms/frame (2.56 giay).
+2) Song_Nuoc_Mem_Trong_Suot.png: APNG trong suot, 16 frame, chuyen dong mem, chat luong cao hon GIF.
+3) Unity_Spritesheet_4x4_960x540.png: spritesheet nen trong suot, 4 cot 4 hang, moi o 960x540.
+4) wave_00.png ... wave_15.png: 16 frame PNG RGBA rieng de lam UI animation.
+
+UNITY: Set Texture Type = Sprite (2D and UI), Sprite Mode = Multiple. Mo Sprite Editor -> Slice -> Grid By Cell Size = 960 x 540 -> Slice -> Apply.
+Dung Animator voi 16 frame, sample rate ~6.25 fps, bat Loop Time, hoac doi qua 12.5 fps khi muon phat nhanh hon.
+Voi UI overlay, dat Image len Canvas, stretch theo man hinh voi Preserve Aspect neu can. Center va ben ngoai khung la trong suot.
