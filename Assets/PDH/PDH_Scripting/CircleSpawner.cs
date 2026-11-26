@@ -1,4 +1,4 @@
-
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -7,129 +7,103 @@ public class CircleSpawner : MonoBehaviour
     [Header("Spawn Settings")]
     [SerializeField] private BeatCircle circlePrefab;
     [SerializeField] private RectTransform circleContainer;
-    [SerializeField] private int circleCount = 5;
     [SerializeField] private float spawnMargin = 100f;
 
-    private List<BeatCircle> circles = new List<BeatCircle>();
+    [Header("Spawn Row")]
+    [SerializeField] private float spawnRowY = 0f;
+    //[SerializeField] private float spawnMargin = 50f;
 
-    private BeatCircle activeCircle;
+    private readonly List<BeatCircle> circles =
+        new List<BeatCircle>();
 
-    
-    public void SpawnCircles()
+    public BeatCircle SpawnCircle(
+        Func<BeatCircle, bool> onClicked,
+        Vector2 spawnPosition)
     {
-        circles.Clear();
-        activeCircle = null;
+        BeatCircle circle = Instantiate(circlePrefab, circleContainer);
 
-        float width = circleContainer.rect.width;
+        RectTransform rect = circle.GetComponent<RectTransform>();
+        rect.anchoredPosition = spawnPosition;
 
-        // Calculate spacing between circles.
-        float spacing = width / (circleCount + 1);
+        circle.Initialize(onClicked);
 
-        for (int i = 0; i < circleCount; i++)
-        {
-            BeatCircle circle = Instantiate(
-                circlePrefab,
-                circleContainer
-            );
+        circles.Add(circle);
 
-            RectTransform rect =
-                circle.GetComponent<RectTransform>();
-
-            // Place circles in one horizontal row.
-            float x = -width / 2 + spacing * (i + 1);
-
-            rect.anchoredPosition = new Vector2(x, 0f);
-
-            circle.Initialize(this);
-
-            circles.Add(circle);
-        }
+        return circle;
     }
 
-
-    
-    public bool ActivateRandomCircle()
+    private Vector2 GetRandomPosition(int index, int total)
     {
-        Debug.Log(
-            "Before activation - activeCircle: " +
-            (activeCircle == null ? "NULL" : "EXISTS")
-        );
+        Rect rect = circleContainer.rect;
 
-        if (activeCircle != null)
-            return false;
+        float minX = rect.xMin + spawnMargin;
+        float maxX = rect.xMax - spawnMargin;
 
-        List<BeatCircle> availableCircles =
-            new List<BeatCircle>();
+        float spacing = (maxX - minX) / (total + 1);
 
+        float x = minX + spacing * (index + 1);
+
+        return new Vector2(x, spawnRowY);
+    }
+
+    public void RemoveCircle(BeatCircle circle)
+    {
+        circles.Remove(circle);
+    }
+
+    public void MissCircle(BeatCircle circle)
+    {
+        if (circle == null)
+            return;
+
+        circles.Remove(circle);
+        circle.OnMiss();
+    }
+
+    public void ClearAll()
+    {
         foreach (BeatCircle circle in circles)
         {
             if (circle != null)
-                availableCircles.Add(circle);
+                circle.RemoveWithoutResult();
         }
 
-        if (availableCircles.Count == 0)
-        {
-            SpawnCircles();
-            availableCircles.AddRange(circles);
-        }
-
-        if (availableCircles.Count == 0)
-            return false;
-
-        int randomIndex = Random.Range(0, availableCircles.Count);
-
-        activeCircle = availableCircles[randomIndex];
-
-        activeCircle.Activate();
-
-        Debug.Log("Circle assigned successfully!");
-
-        return true;
+        circles.Clear();
     }
 
-    public void MissActiveCircle()
+    public List<Vector2> GenerateSpawnPositions(int total)
     {
-        Debug.Log(
-            "At deadline - activeCircle: " +
-            (activeCircle == null ? "NULL" : "EXISTS")
-        );
+        List<Vector2> positions = new List<Vector2>();
 
-        if (activeCircle == null)
+        if (total <= 0)
+            return positions;
+
+        Rect rect = circleContainer.rect;
+
+        float minX = rect.xMin + spawnMargin;
+        float maxX = rect.xMax - spawnMargin;
+
+        float availableWidth = maxX - minX;
+        float spacing = availableWidth / total;
+
+        for (int i = 0; i < total; i++)
         {
-            Debug.LogWarning("Cannot MISS: activeCircle is NULL!");
-            return;
+            float x = minX + spacing * (i + 0.5f);
+
+            positions.Add(new Vector2(x, spawnRowY));
         }
 
-        BeatCircle missedCircle = activeCircle;
-
-        activeCircle = null;
-
-        missedCircle.OnMiss();
-
-        Debug.Log("MISS!");
-    }
-
-    public void OnCircleHit(BeatCircle circle)
-    {
-        Debug.Log("OnCircleHit called!");
-
-        if (activeCircle != circle)
+        // Random thứ tự vị trí
+        for (int i = 0; i < positions.Count; i++)
         {
-            Debug.LogWarning("HIT rejected: Circle reference mismatch!");
-            return;
+            int randomIndex =
+                UnityEngine.Random.Range(i, positions.Count);
+
+            Vector2 temp = positions[i];
+            positions[i] = positions[randomIndex];
+            positions[randomIndex] = temp;
         }
 
-        activeCircle = null;
-
-        Debug.Log("HIT!");
+        return positions;
     }
-
-    public void TryHitActiveCircle()
-    {
-        if (activeCircle == null)
-            return;
-
-        activeCircle.OnClicked();
-    }
-
 }

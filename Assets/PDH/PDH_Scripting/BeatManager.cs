@@ -1,173 +1,448 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using System.Collections;
+using TMPro;
 
 public class BeatManager : MonoBehaviour
 {
-    [Header("Audio")]
-    [SerializeField] private AudioSource backingTrack;
+    public enum GamePhase
+    {
+        Waiting,
+        Demo,
+        Player,
+        Completed
+    }
 
-    [Header("Gameplay")]
+    [Header("References")]
+    [SerializeField] private DrumManager drumManager;
     [SerializeField] private CircleSpawner circleSpawner;
 
-    [Header("Beat Timeline")]
+    [Header("Judgement UI")]
+    [SerializeField] private TextMeshProUGUI judgementText;
+    [SerializeField] private float judgementDisplayTime = 0.6f;
+
+    private Coroutine judgementCoroutine;
+
+    [Header("Timing")]
+    [SerializeField] private float bpm = 100f;
     [SerializeField] private float activationLeadTime = 0.5f;
+    [SerializeField] private float phaseGap = 1f;
 
-    // Thời điểm từng beat tính từ lúc nhạc bắt đầu.
-    // Các giá trị phải được sắp xếp tăng dần.
-    // [SerializeField] private float[] beatTimes =
-    // {
-    //     0.186f, 0.792f, 1.398f, 2.004f, 2.610f,
-    //     3.216f, 3.822f, 4.428f, 5.034f, 5.640f,
-    //     6.246f, 6.852f, 7.458f, 8.065f, 8.671f,
-    //     9.277f, 9.883f, 10.489f, 11.095f, 11.701f,
-    //     12.307f, 12.913f, 13.519f, 14.125f, 14.731f,
-    //     15.337f, 15.943f, 16.549f, 17.155f, 17.762f
-    // };
-    private float[] beatTimes =
+    [Header("Timing Accuracy")]
+    [SerializeField] private float perfectWindow = 0.05f;
+    [SerializeField] private float goodWindow = 0.15f;
+    private List<Vector2> demoSpawnPositions =
+        new List<Vector2>();
+
+    [Header("Segments")]
+    [SerializeField] private List<RhythmSegment2> segments =
+        new List<RhythmSegment2>();
+
+
+    [Header("Music Synchronization")]
+    [SerializeField] private float introDelay = 3f;
+    private GamePhase currentPhase;
+
+    private int segmentIndex;
+    private int eventIndex;
+
+    private double phaseStartDspTime;
+    private double beatDuration;
+
+    private class PlayerEvent
     {
-        0.186f, 0.792f, 1.398f, 2.004f, 2.610f,
-        3.216f, 3.822f, 4.428f, 5.034f, 5.641f,
-        6.247f, 6.853f, 7.459f, 8.065f, 8.671f,
-        9.277f, 9.883f, 10.489f, 11.095f, 11.701f,
-        12.307f, 12.913f, 13.519f, 14.125f, 14.731f,
-        15.338f, 15.944f, 16.550f, 17.156f, 17.762f,
-        18.368f, 18.974f, 19.580f, 20.186f, 20.792f,
-        21.398f, 22.004f, 22.610f, 23.216f, 23.822f,
-        24.428f, 25.034f, 25.641f, 26.247f, 26.853f,
-        27.459f, 28.065f, 28.671f, 29.277f, 29.883f,
-        30.489f, 31.095f, 31.701f, 32.307f, 32.913f,
-        33.519f, 34.125f, 34.731f, 35.338f, 35.944f,
-        36.550f, 37.156f, 37.762f, 38.368f, 38.974f,
-        39.580f, 40.186f, 40.792f, 41.398f, 42.004f,
-        42.610f, 43.216f, 43.822f, 44.428f, 45.034f,
-        45.641f, 46.247f, 46.853f, 47.459f, 48.065f,
-        48.671f, 49.277f, 49.883f, 50.489f, 51.095f,
-        51.701f, 52.307f, 52.913f, 53.519f, 54.125f,
-        54.731f, 55.338f, 55.944f, 56.550f, 57.156f,
-        57.762f, 58.368f, 58.974f, 59.580f, 60.186f
-    };
+        public RhythmEvent rhythmEvent;
+        public double targetTime;
+        public BeatCircle circle;
+        public bool resolved;
+        public bool activated;
+    }
 
-    private double musicStartDspTime;
+    private readonly List<PlayerEvent> playerEvents =
+        new List<PlayerEvent>();
 
-    private int beatIndex = 0;
-
-    private bool musicStarted;
-    private bool circleActivated;
+    // Táo tương ứng với từng event trong Demo.
+    private readonly List<BeatCircle> demoCircles =
+        new List<BeatCircle>();
 
     private void Start()
     {
-        if (backingTrack == null || circleSpawner == null)
+        if (drumManager == null || circleSpawner == null)
         {
-            Debug.LogError("BeatManager is missing references!");
+            Debug.LogError("Missing references!");
             return;
         }
 
-        if (beatTimes == null || beatTimes.Length == 0)
+        if (segments == null || segments.Count == 0)
         {
-            Debug.LogError("Beat Timeline is empty!");
+            Debug.LogError("No rhythm segments assigned!");
             return;
         }
 
-        // Kiểm tra các mốc beat có đúng thứ tự không.
-        for (int i = 1; i < beatTimes.Length; i++)
+        if (bpm <= 0)
         {
-            if (beatTimes[i] <= beatTimes[i - 1])
-            {
-                Debug.LogError("Beat Times must be in ascending order!");
-                return;
-            }
+            Debug.LogError("BPM must be greater than 0!");
+            return;
         }
 
-        circleSpawner.SpawnCircles();
+        beatDuration = 60.0 / bpm;
 
-        musicStartDspTime = AudioSettings.dspTime + 0.2;
+        currentPhase = GamePhase.Waiting;
 
-        backingTrack.PlayScheduled(musicStartDspTime);
-
-        musicStarted = true;
-
-        Debug.Log("Beat Timeline Started!");
+        StartCoroutine(StartAfterIntro());
     }
 
     private void Update()
     {
-        // SPACE = HIT
-        if (Keyboard.current != null &&
+        if (currentPhase == GamePhase.Demo)
+            UpdateDemo();
+
+        else if (currentPhase == GamePhase.Player)
+            UpdatePlayer();
+        
+        // Keyboard testing in Unity Editor
+        if (currentPhase == GamePhase.Player &&
+            Keyboard.current != null &&
             Keyboard.current.spaceKey.wasPressedThisFrame)
         {
-            circleSpawner.TryHitActiveCircle();
-        }
-
-        if (!musicStarted || beatIndex >= beatTimes.Length)
-            return;
-        
-        if (!musicStarted || beatIndex >= beatTimes.Length)
-            return;
-
-        double currentTime = AudioSettings.dspTime;
-
-        double currentBeatTime =
-            musicStartDspTime + beatTimes[beatIndex];
-
-        // Tính thời điểm kích hoạt circle.
-        double activationTime =
-            currentBeatTime - activationLeadTime;
-
-        // Không cho lượt mới bắt đầu trước deadline của lượt trước.
-        if (beatIndex > 0)
-        {
-            double previousBeatTime =
-                musicStartDspTime + beatTimes[beatIndex - 1];
-
-            activationTime = System.Math.Max(
-                activationTime,
-                previousBeatTime
-            );
-        }
-
-        // Kích hoạt circle.
-        if (!circleActivated && currentTime >= activationTime)
-        {
-            circleActivated = circleSpawner.ActivateRandomCircle();
-
-            if (circleActivated)
+            foreach (PlayerEvent playerEvent in playerEvents)
             {
-                Debug.Log("Beat " + (beatIndex + 1) + " activated successfully!");
-            }
-            else
-            {
-                Debug.LogWarning(
-                    "Beat " + (beatIndex + 1) +
-                    " FAILED TO ACTIVATE!"
-                );
-            }
-        }
-
-        // Đến deadline: nếu chưa click thì tính Miss.
-        if (currentTime >= currentBeatTime)
-        {
-            if (circleActivated)
-            {
-                circleSpawner.MissActiveCircle();
-            }
-            else
-            {
-                Debug.LogWarning(
-                    "Beat " + (beatIndex + 1) +
-                    " reached deadline without an active circle!"
-                );
-            }
-
-            Debug.Log("Beat " + (beatIndex + 1) + " deadline!");
-
-            beatIndex++;
-
-            circleActivated = false;
-
-            if (beatIndex >= beatTimes.Length)
-            {
-                Debug.Log("Beat Timeline Completed!");
+                if (!playerEvent.resolved &&
+                    playerEvent.circle != null &&
+                    playerEvent.activated)
+                {
+                    playerEvent.circle.OnClicked();
+                    break;
+                }
             }
         }
     }
+
+    private RhythmSegment2 CurrentSegment
+    {
+        get
+        {
+            if (segmentIndex < 0 || segmentIndex >= segments.Count)
+                return null;
+
+            return segments[segmentIndex];
+        }
+    }
+
+    private double GetEventTime(
+        RhythmEvent rhythmEvent,
+        double startTime)
+    {
+        return startTime +
+               rhythmEvent.beatOffset * beatDuration;
+    }
+
+    // ---------------- DEMO PHASE ----------------
+
+    private void StartDemo()
+    {
+        // Chỉ xóa táo của segment trước.
+        circleSpawner.ClearAll();
+
+        demoCircles.Clear();
+        playerEvents.Clear();
+
+        demoSpawnPositions = circleSpawner.GenerateSpawnPositions(
+            CurrentSegment.events.Count
+        );
+
+        eventIndex = 0;
+
+        currentPhase = GamePhase.Demo;
+
+        phaseStartDspTime =
+            AudioSettings.dspTime + 0.5;
+
+        Debug.Log(
+            "[DEMO] " + CurrentSegment.segmentName
+        );
+    }
+
+    private void UpdateDemo()
+    {
+        RhythmSegment2 segment = CurrentSegment;
+
+        if (segment == null)
+            return;
+
+        double now = AudioSettings.dspTime;
+
+        while (eventIndex < segment.events.Count)
+        {
+            RhythmEvent rhythmEvent =
+                segment.events[eventIndex];
+
+            double targetTime =
+                GetEventTime(rhythmEvent, phaseStartDspTime);
+
+            if (now < targetTime)
+                break;
+
+            // 1. Drum phát theo timeline chuẩn.
+            drumManager.PlayAt(
+                rhythmEvent.drum,
+                targetTime
+            );
+
+            // 2. Spawn táo cùng event.
+            // Táo vẫn Locked, chưa thể click hoặc lớn lên.
+            BeatCircle circle = circleSpawner.SpawnCircle(
+                null,
+                demoSpawnPositions[eventIndex]
+            );
+
+            demoCircles.Add(circle);
+
+            Debug.Log(
+                "[DEMO EVENT] " +
+                rhythmEvent.drum +
+                " | Beat: " + rhythmEvent.beatOffset
+            );
+
+            eventIndex++;
+        }
+
+        double segmentEnd =
+            phaseStartDspTime +
+            segment.lengthInBeats * beatDuration;
+
+        if (now >= segmentEnd)
+        {
+            StartPlayer();
+        }
+    }
+
+    // ---------------- PLAYER PHASE ----------------
+
+    private void StartPlayer()
+    {
+        // QUAN TRỌNG:
+        // Không gọi ClearAll().
+        // Không spawn thêm táo.
+        // Dùng lại demoCircles.
+
+        playerEvents.Clear();
+
+        currentPhase = GamePhase.Player;
+
+        phaseStartDspTime =
+            AudioSettings.dspTime + phaseGap;
+
+        RhythmSegment2 segment = CurrentSegment;
+
+        for (int i = 0; i < segment.events.Count; i++)
+        {
+            RhythmEvent rhythmEvent = segment.events[i];
+
+            BeatCircle circle = i < demoCircles.Count
+                ? demoCircles[i]
+                : null;
+
+            PlayerEvent playerEvent = new PlayerEvent
+            {
+                rhythmEvent = rhythmEvent,
+                targetTime = GetEventTime(
+                    rhythmEvent,
+                    phaseStartDspTime
+                ),
+                circle = circle,
+                resolved = circle == null,
+                activated = false
+            };
+
+            // Gắn callback cho táo đã có sẵn.
+            if (circle != null)
+            {
+                circle.Initialize(OnPlayerCircleClicked);
+            }
+
+            playerEvents.Add(playerEvent);
+        }
+
+        Debug.Log(
+            "[PLAYER] Reusing " +
+            demoCircles.Count +
+            " Demo apples."
+        );
+    }
+
+    private void UpdatePlayer()
+    {
+        double now = AudioSettings.dspTime;
+
+        foreach (PlayerEvent playerEvent in playerEvents)
+        {
+            if (playerEvent.resolved)
+                continue;
+
+            // Kích hoạt táo trước target 0.5 giây.
+            double activationTime =
+                playerEvent.targetTime - activationLeadTime;
+
+            if (!playerEvent.activated &&
+                now >= activationTime)
+            {
+                playerEvent.activated = true;
+
+                if (playerEvent.circle != null)
+                    playerEvent.circle.Activate();
+            }
+
+            // Hết hit window thì tính Miss.
+            if (now > playerEvent.targetTime + goodWindow)
+            {
+                playerEvent.resolved = true;
+
+                if (playerEvent.circle != null)
+                {
+                    circleSpawner.MissCircle(
+                        playerEvent.circle
+                    );
+
+                    playerEvent.circle = null;
+                }
+
+                ShowJudgement("MISS!", Color.red);
+            }
+        }
+
+        bool allResolved = true;
+
+        foreach (PlayerEvent playerEvent in playerEvents)
+        {
+            if (!playerEvent.resolved)
+            {
+                allResolved = false;
+                break;
+            }
+        }
+
+        RhythmSegment2 segment = CurrentSegment;
+
+        double segmentEnd =
+            phaseStartDspTime +
+            segment.lengthInBeats * beatDuration;
+
+        if (allResolved && now >= segmentEnd)
+        {
+            FinishSegment();
+        }
+    }
+
+    // ---------------- PLAYER INPUT ----------------
+
+    
+    private bool OnPlayerCircleClicked(BeatCircle circle)
+    {
+        PlayerEvent matchedEvent = null;
+
+        foreach (PlayerEvent playerEvent in playerEvents)
+        {
+            if (playerEvent.resolved ||
+                playerEvent.circle != circle)
+                continue;
+
+            matchedEvent = playerEvent;
+            break;
+        }
+
+        if (matchedEvent == null)
+            return false;
+
+        double now = AudioSettings.dspTime;
+
+        double offset = now - matchedEvent.targetTime;
+        double absoluteOffset = Math.Abs(offset);
+
+        // Click quá sớm hoặc quá muộn:
+        // Không xác nhận HIT, giữ nguyên cơ chế hiện tại.
+        if (absoluteOffset > goodWindow)
+            return false;
+
+        matchedEvent.resolved = true;
+
+        circleSpawner.RemoveCircle(circle);
+
+        // Phân loại kết quả
+        if (absoluteOffset <= perfectWindow)
+        {
+            ShowJudgement("PERFECT!", Color.green);
+        }
+        else
+        {
+            ShowJudgement("GOOD!", Color.yellow);
+        }
+
+        drumManager.PlayImmediately(
+            matchedEvent.rhythmEvent.drum
+        );
+
+        return true;
+    }
+
+
+    // ---------------- SEGMENT FLOW ----------------
+
+    private void FinishSegment()
+    {
+        circleSpawner.ClearAll();
+
+        demoCircles.Clear();
+        playerEvents.Clear();
+
+        Debug.Log(
+            "[SEGMENT COMPLETED] " +
+            CurrentSegment.segmentName
+        );
+
+        segmentIndex++;
+
+        if (segmentIndex >= segments.Count)
+        {
+            currentPhase = GamePhase.Completed;
+
+            Debug.Log("ALL RHYTHM SEGMENTS COMPLETED!");
+            return;
+        }
+
+        StartDemo();
+    }
+
+    private void ShowJudgement(string message, Color color)
+    {
+        if (judgementText == null) return;
+
+        if (judgementCoroutine != null)
+            StopCoroutine(judgementCoroutine);
+
+        judgementText.text = message;
+        judgementText.color = color;
+        judgementText.gameObject.SetActive(true);
+
+        judgementCoroutine = StartCoroutine(HideJudgement());
+    }
+
+    private IEnumerator HideJudgement()
+    {
+        yield return new WaitForSeconds(judgementDisplayTime);
+
+        judgementText.gameObject.SetActive(false);
+        judgementCoroutine = null;
+    }
+
+    private IEnumerator StartAfterIntro()
+    {
+        yield return new WaitForSeconds(introDelay);
+
+        StartDemo();
+    }
+
+    
 }
