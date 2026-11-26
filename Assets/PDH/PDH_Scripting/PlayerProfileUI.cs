@@ -28,26 +28,29 @@ public class PlayerProfileUI : MonoBehaviour
     // mỗi khi người chơi mở lại Profile Panel.
     private void OnEnable()
     {
-        BindManager();
-        UpdatePlayerProfile();
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Hồ sơ nhận sự kiện khi singleton xuất hiện hoặc thay đổi.
+        PlayerDataManager.InstanceChanged += RefreshBinding;
+        RefreshBinding();
     }
 
     // [LEVEL SYSTEM - MODIFIED - 24/11/2026]
     // Kiểm tra trường hợp Manager được tạo sau UI.
-    private void Update()
+    // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+    // Đăng ký theo vòng đời singleton thay vì Update mỗi frame.
+    private void RefreshBinding()
     {
-        if (subscribedManager !=
-            PlayerDataManager.Instance)
-        {
-            BindManager();
-            UpdatePlayerProfile();
-        }
+        BindManager();
+        UpdatePlayerProfile();
     }
 
     // [LEVEL SYSTEM - ADDED - 24/11/2026]
     // Hủy đăng ký sự kiện khi đóng Profile.
     private void OnDisable()
     {
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Gỡ sự kiện khi Profile đóng.
+        PlayerDataManager.InstanceChanged -= RefreshBinding;
         UnbindManager();
     }
 

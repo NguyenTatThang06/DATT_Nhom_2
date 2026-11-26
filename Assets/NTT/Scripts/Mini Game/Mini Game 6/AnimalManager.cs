@@ -52,6 +52,9 @@ public class AnimalManager : MonoBehaviour
 
     private void HandleFarmDataLoaded()
     {
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Mỗi Farm chỉ khôi phục cloud một lần, tránh ghi lại trạng thái cũ trên PA2 đã xử lý.
+        if (IsReady) return;
         LoadPensFromCloud();
 
 
@@ -83,6 +86,9 @@ Debug.Log(
 
         // Ghi Buff/Debuff sau khi dữ liệu trên mây đã tải hoàn tất.
         if (consumedResult) SavePensToCloud();
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Chỉ flush sau khi PA2 đã áp dụng và bridge đã được dọn; nếu Level chưa tải, giữ EXP chờ.
+        if (consumedResult) PlayerDataManager.Instance?.FlushPendingMinigame6Exp();
     }
 
     private void Update()

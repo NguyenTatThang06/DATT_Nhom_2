@@ -146,6 +146,10 @@ public class AnimalPenManager : MonoBehaviour
         float baseTimeForLog = data != null ? data.baseProductionTime : 0f;
         Debug.Log($"[Chuồng {penID}] Trở về: {currentState}, " +
                   $"t = {currentTimer:0.0}s / {baseTimeForLog:0.0}s.");
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Chuyển EXP thắng sang hàng đợi của đúng người chơi trước khi xóa snapshot chuồng.
+        if (Minigame6Bridge.lastGame6Result && Minigame6Bridge.hasPenSnapshot)
+            PlayerDataManager.Instance?.QueueMinigame6Win(Minigame6Bridge.SnapshotPlayerId);
         Minigame6Bridge.ClearAfterDelivery();
         return true;
     }
@@ -191,6 +195,9 @@ public class AnimalPenManager : MonoBehaviour
         currentState = AnimalState.Normal;
         SyncStressIcon();
         SavePenState();
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Chỉ cộng EXP khi lô sản phẩm dương đã vào kho đủ số lượng.
+        if (totalYield > 0) LevelSystemSettings.Award(LevelExpActivity.AnimalProduct);
     }
 
     private void SavePenState()

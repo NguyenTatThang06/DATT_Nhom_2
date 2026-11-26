@@ -887,6 +887,14 @@ public class QuestEvent : MonoBehaviour
             return;
         }
 
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Giữ Quest để nhận sau nếu Level chưa tải và tránh làm mất EXP đã cấu hình.
+        if (selectedQuest.ExperienceReward > 0 && PlayerDataManager.Instance?.IsLoaded != true)
+        {
+            Debug.LogWarning("Quest EXP is unavailable while player data is loading. Try claiming again.", this);
+            return;
+        }
+
         CoinManager.Instance.AddCoins(selectedQuest.CoinReward);
         CoinManager.Instance.AddGems(selectedQuest.GemReward);
         CoinManager.Instance.AddExperience(selectedQuest.ExperienceReward);

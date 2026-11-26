@@ -12,6 +12,10 @@ public class PlayerDataManager : MonoBehaviour
 {
     public static PlayerDataManager Instance { get; private set; }
 
+    // [LEVEL SYSTEM - ADDED - 26/11/2026]
+    // Cho phép các UI đăng ký mà không cần polling.
+    public static event Action InstanceChanged;
+
     private PlayFabPlayerData playerData;
     private string playFabId;
 
@@ -55,6 +59,17 @@ public class PlayerDataManager : MonoBehaviour
     private bool isSaving;
     private bool savePending;
     private int sessionVersion;
+    // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+    // Giữ EXP đã nhận từ chuồng cho tới khi Level của cùng tài khoản tải xong.
+    private int pendingMinigame6Exp;
+
+    // [LEVEL SYSTEM - ADDED - 26/11/2026]
+    // Theo dõi lần gửi lại PlayFab của phiên hiện tại.
+    private Coroutine saveRetry;
+    private int saveRetryDelay = 5;
+
+    private bool HasActiveSession => !string.IsNullOrEmpty(playFabId) &&
+        PlayFabClientAPI.IsClientLoggedIn() && PlayFabSettings.staticPlayer.PlayFabId == playFabId;
 
     private void Awake()
     {
@@ -66,14 +81,21 @@ public class PlayerDataManager : MonoBehaviour
 
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Dùng cùng vòng đời với dữ liệu để giữ hàng chờ thông báo qua các scene.
+        gameObject.AddComponent<LevelUpPopup>().Initialize(this);
+        InstanceChanged?.Invoke();
     }
 
     // [LEVEL SYSTEM - ADDED - 24/11/2026]
     // Xóa tham chiếu Singleton khi Manager bị hủy.
     private void OnDestroy()
     {
-        if (Instance == this)
-            Instance = null;
+        // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+        // Báo cho UI khi singleton bị hủy.
+        if (Instance != this) return;
+        Instance = null;
+        InstanceChanged?.Invoke();
     }
 
     // [LEVEL SYSTEM - MODIFIED - 24/11/2026]
@@ -84,6 +106,13 @@ public class PlayerDataManager : MonoBehaviour
         if (playFabId != id)
         {
             sessionVersion++;
+            // [LEVEL SYSTEM - ADDED - 26/11/2026]
+            // Hủy lịch lưu thuộc tài khoản cũ khi đổi phiên.
+            CancelSaveRetry();
+            saveRetryDelay = 5;
+            // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+            // Không chuyển EXP chờ sang tài khoản khác.
+            pendingMinigame6Exp = 0;
 
             playerData = null;
 
@@ -109,7 +138,9 @@ public class PlayerDataManager : MonoBehaviour
     // Bỏ qua callback thuộc phiên đăng nhập cũ.
     public void LoadPlayerData()
     {
-        if (isLoading)
+        // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+        // Chỉ tải sau khi ID dữ liệu khớp phiên PlayFab hiện tại.
+        if (isLoading || !HasActiveSession)
             return;
 
         if (isSaving || savePending)
@@ -117,6 +148,9 @@ public class PlayerDataManager : MonoBehaviour
             Debug.LogWarning(
                 "PLAYER DATA HAS UNSAVED CHANGES!"
             );
+            // [LEVEL SYSTEM - ADDED - 26/11/2026]
+            // Giữ snapshot trong RAM và thử lưu lại khi đăng nhập lại cùng tài khoản.
+            TrySendSave();
             return;
         }
 
@@ -128,7 +162,9 @@ public class PlayerDataManager : MonoBehaviour
         int version = sessionVersion;
 
         GetUserDataRequest request =
-            new GetUserDataRequest();
+            // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+            // Gắn rõ tài khoản của lần tải.
+            new GetUserDataRequest { PlayFabId = playFabId };
 
         PlayFabClientAPI.GetUserData(
             request,
@@ -285,6 +321,9 @@ public class PlayerDataManager : MonoBehaviour
         }
 
         NotifyDataChanged();
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Cấp EXP đã chuyển giao sau khi nhận snapshot Level hợp lệ.
+        FlushPendingMinigame6Exp();
     }
 
     // [LEVEL SYSTEM - MODIFIED - 24/11/2026]
@@ -321,6 +360,9 @@ public class PlayerDataManager : MonoBehaviour
     // Không thay đổi cấu trúc dữ liệu PlayFab hiện tại.
     private void TrySendSave()
     {
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Tránh gửi snapshot sang tài khoản khác hoặc khi đã mất phiên.
+        if (!HasActiveSession) return;
         if (isSaving ||
             !savePending ||
             !IsLoaded ||
@@ -329,6 +371,9 @@ public class PlayerDataManager : MonoBehaviour
             return;
         }
 
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Đã gửi ngay nên hủy lần thử lại đang hẹn.
+        CancelSaveRetry();
         isSaving = true;
         savePending = false;
 
@@ -370,6 +415,10 @@ public class PlayerDataManager : MonoBehaviour
     {
         isSaving = false;
 
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Trả thời gian chờ về mặc định sau khi kết nối ổn định.
+        saveRetryDelay = 5;
+
         Debug.Log("PLAYER DATA SAVED SUCCESSFULLY!");
 
         if (savePending)
@@ -387,6 +436,53 @@ public class PlayerDataManager : MonoBehaviour
 
         Debug.LogError("SAVE PLAYER DATA FAILED!");
         Debug.LogError(error.GenerateErrorReport());
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Lần thử sau lấy dữ liệu mới nhất thay vì gửi lại snapshot cũ.
+        if (HasActiveSession && saveRetry == null)
+            saveRetry = StartCoroutine(RetrySaveAfterDelay(sessionVersion));
+    }
+
+    // [LEVEL SYSTEM - ADDED - 26/11/2026]
+    // Thử lại theo thời gian thực, tối đa 30 giây giữa hai lần gửi.
+    private System.Collections.IEnumerator RetrySaveAfterDelay(int version)
+    {
+        yield return new WaitForSecondsRealtime(saveRetryDelay);
+        saveRetry = null;
+        if (version != sessionVersion) yield break;
+        saveRetryDelay = Mathf.Min(30, saveRetryDelay * 2);
+        TrySendSave();
+    }
+
+    private void CancelSaveRetry()
+    {
+        if (saveRetry == null) return;
+        StopCoroutine(saveRetry);
+        saveRetry = null;
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Thử tải lại khi ứng dụng về foreground nếu vẫn còn EXP thắng chờ dữ liệu.
+        if (paused) return;
+        if (!IsLoaded && pendingMinigame6Exp > 0) LoadPlayerData();
+        TrySendSave();
+    }
+
+    // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+    // Chuồng chỉ gọi một lần trước khi dọn bridge. Không cấp EXP cho phiên không có tài khoản hoặc đã đổi người chơi.
+    internal void QueueMinigame6Win(string playerId)
+    {
+        if (string.IsNullOrEmpty(playerId) || PlayerID != playerId) return;
+        pendingMinigame6Exp += LevelSystemSettings.Minigame6WinExp;
+    }
+
+    internal void FlushPendingMinigame6Exp()
+    {
+        if (!IsLoaded || pendingMinigame6Exp == 0) return;
+        int amount = pendingMinigame6Exp;
+        pendingMinigame6Exp = 0;
+        AddExp(amount);
     }
 
     // [LEVEL SYSTEM - ADDED - 24/11/2026]

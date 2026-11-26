@@ -43,6 +43,9 @@ public class MinigamePortal : MonoBehaviour
         new List<MinigameGuidePageData>();
 
     private bool isLoading;
+    // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+    // Portal gắn trên icon Stress chỉ giữ dữ liệu hướng dẫn; StressIconClick sở hữu luồng START.
+    private bool usesPenInteraction;
 
     public string MinigameDisplayName
     {
@@ -56,6 +59,9 @@ public class MinigamePortal : MonoBehaviour
 
     private void Awake()
     {
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Nhận diện portal chuồng ngay từ Awake, trước khi hai đường input có thể chạy.
+        usesPenInteraction = GetComponent<StressIconClick>() != null;
         if (interactionCamera == null)
         {
             interactionCamera = Camera.main;
@@ -64,6 +70,9 @@ public class MinigamePortal : MonoBehaviour
 
     private void Update()
     {
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Không ghi đè callback START có snapshot bằng callback portal chung.
+        if (usesPenInteraction) return;
         // Nhấn chuột trái trên PC
         if (Mouse.current != null &&
             Mouse.current.leftButton.wasPressedThisFrame)
@@ -167,6 +176,9 @@ public class MinigamePortal : MonoBehaviour
 
     public bool StartMinigame()
     {
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Chặn lối tắt bỏ qua CapturePen, kể cả lời gọi trực tiếp.
+        if (usesPenInteraction) return false;
         if (isLoading)
             return false;
 

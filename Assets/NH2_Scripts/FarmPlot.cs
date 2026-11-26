@@ -280,6 +280,9 @@ public class FarmPlot : MonoBehaviour
                     quantity);
                 if (added)
                 {
+                    // [LEVEL SYSTEM - ADDED - 26/11/2026]
+                    // Cấp EXP duy nhất sau khi kho thực sự nhận sản phẩm thu hoạch.
+                    LevelSystemSettings.Award(LevelExpActivity.CropHarvest);
                     Debug.Log(
                         $"{name}: Thu hoạch thành công: đã thêm {quantity} '{specificCropData.resultingItemData.itemName}' " +
                         $"(itemId: {specificCropData.resultingItemData.itemId}, type: {specificCropData.resultingItemData.itemType}) vào inventory.",

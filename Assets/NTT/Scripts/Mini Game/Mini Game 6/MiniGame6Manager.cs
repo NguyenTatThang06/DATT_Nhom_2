@@ -66,8 +66,9 @@ public class MiniGame6Manager : MonoBehaviour
     private void Awake()
     {
         // targetAnimalID belongs to the caller and must survive the scene change.
-        Minigame6Bridge.lastGame6Result = false;
-        Minigame6Bridge.isReturningFromGame6 = false;
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Awake không được reset kết quả đã chốt đang trên đường về Farm.
+        if (!Minigame6Bridge.isReturningFromGame6) Minigame6Bridge.lastGame6Result = false;
     }
 
     private void Start()
@@ -364,7 +365,9 @@ public class MiniGame6Manager : MonoBehaviour
         if (failed || completed) return;
         failed = true;
         StopAudio();
-        Minigame6Bridge.lastGame6Result = false;
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Giữ kết quả đã chốt nếu Farm chưa nhận.
+        if (!Minigame6Bridge.isReturningFromGame6) Minigame6Bridge.lastGame6Result = false;
         if (pauseButtonObject) pauseButtonObject.SetActive(false);
         if (pauseOverlay) pauseOverlay.SetActive(false);
         // NOTE: Minigame 6 UI only — Show the existing debuff in the result copy.
@@ -389,7 +392,9 @@ public class MiniGame6Manager : MonoBehaviour
         StopAudio();
         if (pauseButtonObject) pauseButtonObject.SetActive(false);
         if (pauseOverlay) pauseOverlay.SetActive(false);
-        Minigame6Bridge.lastGame6Result = true;
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Giữ kết quả đã chốt nếu Farm chưa nhận.
+        if (!Minigame6Bridge.isReturningFromGame6) Minigame6Bridge.lastGame6Result = true;
         if (currentSheet.victoryMusic) musicSource.PlayOneShot(currentSheet.victoryMusic);
         // NOTE: Minigame 6 UI only — Show the existing buff in the result copy.
         ShowSummary("<size=68><color=#FFFFFF>Stress Relieved!</color></size>\nYour animals are relaxed again!\n\nProduction Time -20%\nProduct Yield +10%");
@@ -407,8 +412,9 @@ public class MiniGame6Manager : MonoBehaviour
         returning = true;
         StopAudio();
         // Chỉ thắng mới nhận Buff. Thua / thoát giữa chừng nhận Debuff.
-        Minigame6Bridge.lastGame6Result = completed && !failed;
-        Minigame6Bridge.isReturningFromGame6 = true;
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Chốt kết quả cho đúng snapshot trước khi đổi scene.
+        Minigame6Bridge.BeginReturn(completed && !failed);
         SceneManager.LoadScene(farmSceneName);
     }
 

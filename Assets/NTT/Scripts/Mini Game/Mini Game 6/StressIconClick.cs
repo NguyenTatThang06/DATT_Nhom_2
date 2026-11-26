@@ -362,7 +362,9 @@ public class StressIconClick : MonoBehaviour
 
     private bool TryStartMinigame6()
     {
-        if (isLoading)
+        // [LEVEL SYSTEM - BUG FIX - 26/11/2026]
+        // Không mở lượt mới nếu Farm còn kết quả chuồng chưa xử lý.
+        if (isLoading || Minigame6Bridge.isReturningFromGame6)
             return false;
 
         // Kiểm tra lại vì Stress có thể đã hết hạn
