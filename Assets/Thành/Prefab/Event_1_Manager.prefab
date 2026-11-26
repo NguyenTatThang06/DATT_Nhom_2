@@ -29,9 +29,9 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1380828514624715848}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 129.2253, y: 42.68235, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 1, y: 0.67, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -50,9 +50,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NewMonoBehaviourScript
   cameraToZoom: {fileID: 0}
   waterAnimation: {fileID: 0}
+  uiToHideDuringFishing:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
   cameraControllerToPause: {fileID: 0}
   zoomSizeMultiplier: 0.55
   zoomDuration: 0.65
+  fishingEventUiPrefab: {fileID: 0}
   melodyBeatDuration: 0.5
   melodyVolume: 0.25
   targetSizeRange: {x: 130, y: 230}
@@ -60,19 +67,24 @@ MonoBehaviour:
   goodTimingThreshold: 0.8
   perfectWindow: 0.75
   nextTargetDelayRange: {x: 0.35, y: 0.8}
-  resultDuration: 0.2
   spawnRegionRadius: 420
   spawnRegionAspect: {x: 1, y: 1}
+  targetRingSprite: {fileID: 0}
+  targetFillSprite: {fileID: 0}
+  spawnRegionRingSprite: {fileID: 0}
   requiredAttemptsRange: {x: 10, y: 15}
-  rewardItemIcon: {fileID: 21300000, guid: 8f4c5d37a7a2eb449830cd692d125171, type: 3}
-  commonFishItemData: {fileID: 11400000, guid: a63b37aa7c20465b94be05f5b673d4ce, type: 2}
-  rareFishItemData: {fileID: 11400000, guid: 4a4e0e579c904c428fa071c6e12f1301, type: 2}
-  epicFishItemData: {fileID: 11400000, guid: 7f4999e2bd1c4084a6429b17401a6202, type: 2}
-  legendFishItemData: {fileID: 11400000, guid: 0b5e4e1ad36e4db599cb102f9a407c33, type: 2}
   rareScoreThreshold: 35
   epicScoreThreshold: 55
   legendScoreThreshold: 75
   rewardRevealDuration: 1
+  rewardItemIcon: {fileID: 2584090323195709714, guid: 94741a85ddef74049bfee4e99d026135, type: 3}
+  rareRewardItemIcon: {fileID: -7665161964111037187, guid: 94741a85ddef74049bfee4e99d026135, type: 3}
+  epicRewardItemIcon: {fileID: -5555503327724654279, guid: 94741a85ddef74049bfee4e99d026135, type: 3}
+  legendRewardItemIcon: {fileID: -8291702872261330253, guid: 94741a85ddef74049bfee4e99d026135, type: 3}
+  commonFishItemData: {fileID: 11400000, guid: a63b37aa7c20465b94be05f5b673d4ce, type: 2}
+  rareFishItemData: {fileID: 11400000, guid: 4a4e0e579c904c428fa071c6e12f1301, type: 2}
+  epicFishItemData: {fileID: 11400000, guid: 7f4999e2bd1c4084a6429b17401a6202, type: 2}
+  legendFishItemData: {fileID: 11400000, guid: 0b5e4e1ad36e4db599cb102f9a407c33, type: 2}
 --- !u!114 &4877834074763130542
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -155,11 +167,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0d652c8f30fd4af49306d1c32f42f0a8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FishingPuddleSpawnArea
-  puddlePrefab: {fileID: 249611870057388072, guid: 8f161ee07b4819341a54505d1097f2bd, type: 3}
+  puddlePrefab: {fileID: 671813348566674032, guid: 509caa86dc513b6438306d60ceaaf32e, type: 3}
   maxPuddles: 3
   spawnIntervalRange: {x: 5, y: 10}
   puddleLifetimeRange: {x: 15, y: 25}
-  rarityLabelOffset: {x: 0, y: 1, z: 0}
   commonSpawnWeight: 60
   rareSpawnWeight: 25
   epicSpawnWeight: 12
