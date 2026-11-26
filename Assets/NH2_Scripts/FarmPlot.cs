@@ -284,6 +284,26 @@ public class FarmPlot : MonoBehaviour
                         $"{name}: Thu hoạch thành công: đã thêm {quantity} '{specificCropData.resultingItemData.itemName}' " +
                         $"(itemId: {specificCropData.resultingItemData.itemId}, type: {specificCropData.resultingItemData.itemType}) vào inventory.",
                         this);
+
+                    string cropQuestId = string.IsNullOrWhiteSpace(specificCropData.cropName)
+                        ? string.Empty
+                        : specificCropData.cropName.Trim().ToLowerInvariant();
+                    if (string.IsNullOrEmpty(cropQuestId))
+                    {
+                        Debug.LogError($"{name}: Crop '{specificCropData.name}' thiếu cropName để cập nhật nhiệm vụ thu hoạch.", this);
+                    }
+                    else
+                    {
+                        QuestEvent questEvent = FindFirstObjectByType<QuestEvent>(FindObjectsInactive.Include);
+                        if (questEvent == null)
+                        {
+                            Debug.LogWarning($"{name}: Không tìm thấy QuestEvent; không thể cập nhật nhiệm vụ thu hoạch.", this);
+                        }
+                        else
+                        {
+                            questEvent.RegisterSuccessfulHarvest(cropQuestId, quantity);
+                        }
+                    }
                 }
                 else
                 {

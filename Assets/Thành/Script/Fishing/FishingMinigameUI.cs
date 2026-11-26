@@ -3,18 +3,23 @@ using UnityEngine.UI;
 
 public class FishingMinigameUI : MonoBehaviour
 {
+    private const int TargetSlotCount = 3;
+
+    private sealed class TargetView
+    {
+        public RectTransform Rect;
+        public Image Frame;
+        public Image Fill;
+        public Text TapPrompt;
+    }
+
     public RectTransform CanvasRect => canvasRect;
-    public RectTransform TargetRect => targetRect;
 
     private Canvas canvas;
     private RectTransform canvasRect;
     private RectTransform spawnRegionRect;
-    private RectTransform targetRect;
     private Image spawnRegionImage;
-    private Image targetFrame;
-    private Image expandingCircle;
-    private Text tapPrompt;
-    private Text resultLabel;
+    private readonly TargetView[] targets = new TargetView[TargetSlotCount];
     private Text instructionLabel;
     private Text progressLabel;
     private RectTransform rewardPanel;
@@ -27,14 +32,19 @@ public class FishingMinigameUI : MonoBehaviour
     private Text failureHint;
     private Sprite circleSprite;
     private Sprite ringSprite;
+    private Sprite spawnRegionRingOverride;
     private Sprite fallbackFishSprite;
     private Texture2D circleTexture;
     private Texture2D ringTexture;
     private Texture2D fallbackFishTexture;
 
-    public void Initialize(Sprite rewardItemIcon)
+    public void Initialize(
+        Sprite rewardItemIcon,
+        Sprite targetRingSprite,
+        Sprite targetFillSprite,
+        Sprite spawnRegionRingSprite)
     {
-        CreateCircleSprites();
+        CreateCircleSprites(targetRingSprite, targetFillSprite, spawnRegionRingSprite);
         CreateInterface(rewardItemIcon);
     }
 
@@ -66,41 +76,45 @@ public class FishingMinigameUI : MonoBehaviour
         spawnRegionImage.gameObject.SetActive(false);
     }
 
-    public void ShowTarget(float size, Vector2 position)
+    public void ShowTarget(int slot, float size, Vector2 position)
     {
-        targetRect.sizeDelta = Vector2.one * size;
-        targetRect.anchoredPosition = position;
-        expandingCircle.rectTransform.sizeDelta = Vector2.zero;
-        expandingCircle.color = new Color(0.25f, 0.9f, 1f, 0.8f);
-        targetFrame.color = Color.white;
-        tapPrompt.gameObject.SetActive(false);
-        resultLabel.gameObject.SetActive(false);
-        targetRect.gameObject.SetActive(true);
+        TargetView target = targets[slot];
+        target.Rect.sizeDelta = Vector2.one * size;
+        target.Rect.anchoredPosition = position;
+        target.Fill.rectTransform.sizeDelta = Vector2.zero;
+        target.Fill.color = new Color(0.25f, 0.9f, 1f, 0.8f);
+        target.Frame.color = Color.white;
+        target.TapPrompt.gameObject.SetActive(false);
+        target.Rect.gameObject.SetActive(true);
     }
 
-    public void SetTargetFill(float progress, float size)
+    public void SetTargetFill(int slot, float progress, float size)
     {
-        expandingCircle.rectTransform.sizeDelta = Vector2.one * size * progress;
+        targets[slot].Fill.rectTransform.sizeDelta = Vector2.one * size * progress;
     }
 
-    public void ShowTargetReady(float blink)
+    public void ShowTargetReady(int slot, float blink)
     {
-        targetFrame.color = Color.Lerp(new Color(1f, 0.85f, 0.25f, 0.25f), Color.white, blink);
-        tapPrompt.gameObject.SetActive(true);
-        tapPrompt.color = Color.Lerp(new Color(1f, 0.85f, 0.25f, 0.35f), Color.white, blink);
+        TargetView target = targets[slot];
+        target.Frame.color = Color.Lerp(new Color(1f, 0.85f, 0.25f, 0.25f), Color.white, blink);
+        target.TapPrompt.gameObject.SetActive(true);
+        target.TapPrompt.color = Color.Lerp(new Color(1f, 0.85f, 0.25f, 0.35f), Color.white, blink);
     }
 
-    public void ShowResult(string message, Color color)
+    public void HideTarget(int slot)
     {
-        tapPrompt.gameObject.SetActive(false);
-        resultLabel.text = message;
-        resultLabel.color = color;
-        resultLabel.gameObject.SetActive(true);
+        targets[slot].Rect.gameObject.SetActive(false);
     }
 
-    public void HideTarget()
+    public void HideAllTargets()
     {
-        targetRect.gameObject.SetActive(false);
+        for (int i = 0; i < targets.Length; i++)
+        {
+            if (targets[i] != null)
+            {
+                HideTarget(i);
+            }
+        }
     }
 
     public void ShowReward(string title, Sprite itemIcon, string rarity, Color rarityColor)
@@ -134,7 +148,7 @@ public class FishingMinigameUI : MonoBehaviour
 
     public void ShowFailure()
     {
-        HideTarget();
+        HideAllTargets();
         HideSpawnRegion();
         HideReward();
         SetProgressVisible(false);
@@ -180,33 +194,44 @@ public class FishingMinigameUI : MonoBehaviour
         spawnRegionRect.anchorMax = new Vector2(0.5f, 0.5f);
         spawnRegionRect.pivot = new Vector2(0.5f, 0.5f);
         spawnRegionImage = CreateImage("Spawn Region Outline", spawnRegionRect, ringSprite);
+        spawnRegionImage.sprite = spawnRegionRingOverride != null
+            ? spawnRegionRingOverride
+            : ringSprite;
         spawnRegionImage.color = new Color(0.25f, 0.9f, 1f, 0.8f);
         SetStretch(spawnRegionImage.rectTransform);
         spawnRegionRect.gameObject.SetActive(false);
 
-        targetRect = CreateRectTransform("Fishing Target", canvasRect);
-        targetRect.anchorMin = new Vector2(0.5f, 0.5f);
-        targetRect.anchorMax = new Vector2(0.5f, 0.5f);
-        targetRect.pivot = new Vector2(0.5f, 0.5f);
+        for (int i = 0; i < targets.Length; i++)
+        {
+            RectTransform targetRect = CreateRectTransform($"Fishing Target {i + 1}", canvasRect);
+            targetRect.anchorMin = new Vector2(0.5f, 0.5f);
+            targetRect.anchorMax = new Vector2(0.5f, 0.5f);
+            targetRect.pivot = new Vector2(0.5f, 0.5f);
 
-        expandingCircle = CreateImage("Expanding Circle", targetRect, circleSprite);
-        expandingCircle.color = new Color(0.25f, 0.9f, 1f, 0.8f);
-        expandingCircle.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
-        expandingCircle.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-        expandingCircle.rectTransform.anchoredPosition = Vector2.zero;
+            Image fill = CreateImage("Expanding Circle", targetRect, circleSprite);
+            fill.color = new Color(0.25f, 0.9f, 1f, 0.8f);
+            fill.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            fill.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            fill.rectTransform.anchoredPosition = Vector2.zero;
 
-        targetFrame = CreateImage("Target Frame", targetRect, ringSprite);
-        SetStretch(targetFrame.rectTransform);
+            Image frame = CreateImage("Target Frame", targetRect, ringSprite);
+            SetStretch(frame.rectTransform);
 
-        tapPrompt = CreateText("Tap Prompt", targetRect, font, 25, TextAnchor.MiddleCenter);
-        tapPrompt.text = "TAP!";
-        SetCenteredTextRect(tapPrompt.rectTransform);
-        tapPrompt.gameObject.SetActive(false);
+            Text tapPrompt = CreateText("Tap Prompt", targetRect, font, 25, TextAnchor.MiddleCenter);
+            tapPrompt.text = "CHẠM!";
+            SetCenteredTextRect(tapPrompt.rectTransform);
+            tapPrompt.gameObject.SetActive(false);
 
-        resultLabel = CreateText("Fishing Result", targetRect, font, 30, TextAnchor.MiddleCenter);
-        SetCenteredTextRect(resultLabel.rectTransform);
-        resultLabel.gameObject.SetActive(false);
-        targetRect.gameObject.SetActive(false);
+            targetRect.gameObject.SetActive(false);
+
+            targets[i] = new TargetView
+            {
+                Rect = targetRect,
+                Frame = frame,
+                Fill = fill,
+                TapPrompt = tapPrompt
+            };
+        }
 
         progressLabel = CreateText("Catch Progress", canvasRect, font, 26, TextAnchor.MiddleCenter);
         RectTransform progressRect = progressLabel.rectTransform;
@@ -329,21 +354,41 @@ public class FishingMinigameUI : MonoBehaviour
         textRect.anchoredPosition = Vector2.zero;
     }
 
-    private void CreateCircleSprites()
+    private void CreateCircleSprites(
+        Sprite targetRingSprite,
+        Sprite targetFillSprite,
+        Sprite spawnRegionRingSprite)
     {
         const int textureSize = 128;
-        circleTexture = CreateCircleTexture(textureSize, false);
-        ringTexture = CreateCircleTexture(textureSize, true);
-        circleSprite = Sprite.Create(
-            circleTexture,
-            new Rect(0f, 0f, textureSize, textureSize),
-            new Vector2(0.5f, 0.5f),
-            textureSize);
-        ringSprite = Sprite.Create(
-            ringTexture,
-            new Rect(0f, 0f, textureSize, textureSize),
-            new Vector2(0.5f, 0.5f),
-            textureSize);
+        spawnRegionRingOverride = spawnRegionRingSprite;
+        if (targetFillSprite == null)
+        {
+            circleTexture = CreateCircleTexture(textureSize, false);
+            circleSprite = Sprite.Create(
+                circleTexture,
+                new Rect(0f, 0f, textureSize, textureSize),
+                new Vector2(0.5f, 0.5f),
+                textureSize);
+        }
+        else
+        {
+            circleSprite = targetFillSprite;
+        }
+
+        if (targetRingSprite == null && spawnRegionRingSprite == null)
+        {
+            ringTexture = CreateCircleTexture(textureSize, true);
+            ringSprite = Sprite.Create(
+                ringTexture,
+                new Rect(0f, 0f, textureSize, textureSize),
+                new Vector2(0.5f, 0.5f),
+                textureSize);
+        }
+        else
+        {
+            ringSprite = targetRingSprite != null ? targetRingSprite : spawnRegionRingSprite;
+        }
+
     }
 
     private Texture2D CreateCircleTexture(int textureSize, bool ring)
@@ -441,12 +486,12 @@ public class FishingMinigameUI : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (circleSprite != null)
+        if (circleTexture != null && circleSprite != null)
         {
             Destroy(circleSprite);
         }
 
-        if (ringSprite != null)
+        if (ringTexture != null && ringSprite != null)
         {
             Destroy(ringSprite);
         }

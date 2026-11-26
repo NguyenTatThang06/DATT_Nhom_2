@@ -1,9 +1,11 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 public class NewMonoBehaviourScript : MonoBehaviour
 {
     private const int MaxMisses = 4;
+    private const int MaxVisibleTargets = 3;
 
     private enum GameState
     {
@@ -11,11 +13,18 @@ public class NewMonoBehaviourScript : MonoBehaviour
         Zooming,
         WaitingForTarget,
         TargetActive,
-        ShowingResult,
-        WaitingForNextBeat,
         ShowingReward,
         ShowingFailure,
         ReturningToStart
+    }
+
+    private sealed class ActiveTarget
+    {
+        public int UiSlot;
+        public float Size;
+        public Vector2 Position;
+        public float Duration;
+        public float Elapsed;
     }
 
     [Header("Camera")]
@@ -27,6 +36,8 @@ public class NewMonoBehaviourScript : MonoBehaviour
     [SerializeField] private CameraController2D cameraControllerToPause;
     [SerializeField, Min(0.1f)] private float zoomSizeMultiplier = 0.55f;
     [SerializeField, Min(0.05f)] private float zoomDuration = 0.65f;
+    [Tooltip("UI prefab shown while the fishing minigame is active. Its root must have a RectTransform.")]
+    [SerializeField] private GameObject fishingEventUiPrefab;
 
     [Header("Fishing melody")]
     [SerializeField, Min(0.5f)] private float melodyBeatDuration = 1.5f;
@@ -38,10 +49,17 @@ public class NewMonoBehaviourScript : MonoBehaviour
     [SerializeField, Range(0.1f, 0.99f)] private float goodTimingThreshold = 0.8f;
     [SerializeField, Min(0.05f)] private float perfectWindow = 0.75f;
     [SerializeField] private Vector2 nextTargetDelayRange = new Vector2(0.35f, 0.8f);
-    [SerializeField, Min(0.05f)] private float resultDuration = 0.2f;
     [SerializeField, Min(50f)] private float spawnRegionRadius = 420f;
     [Tooltip("Width and height multipliers for the target area; (1, 1) keeps it circular.")]
     [SerializeField] private Vector2 spawnRegionAspect = Vector2.one;
+
+    [Header("Music ring UI")]
+    [Tooltip("Optional sprite for the outline of each music ring.")]
+    [SerializeField] private Sprite targetRingSprite;
+    [Tooltip("Optional sprite for the expanding fill inside each ring.")]
+    [SerializeField] private Sprite targetFillSprite;
+    [Tooltip("Optional sprite for the fishing area outline.")]
+    [SerializeField] private Sprite spawnRegionRingSprite;
 
     [Header("Catch result")]
     [SerializeField] private Vector2Int requiredAttemptsRange = new Vector2Int(10, 15);
@@ -71,6 +89,8 @@ public class NewMonoBehaviourScript : MonoBehaviour
     private FishingRewardSystem rewardSystem;
     private QuestEvent questEvent;
     private FishingMelodyPlayer melodyPlayer;
+    private GameObject fishingEventUiInstance;
+    private readonly List<ActiveTarget> activeTargets = new List<ActiveTarget>();
     private Vector3 originalCameraPosition;
     private Vector3 zoomFocusPosition;
     private Vector3 returnStartCameraPosition;
@@ -80,14 +100,8 @@ public class NewMonoBehaviourScript : MonoBehaviour
     private float returnStartFieldOfView;
     private bool cameraControllerWasEnabled;
     private float zoomElapsed;
-    private float targetElapsed;
-    private float beatElapsed;
     private float activeMelodyBeatDuration;
-    private float activeTargetDuration;
-    private float activeResultDuration;
-    private float resultElapsed;
     private float nextTargetDelay;
-    private float activeTargetSize;
     private int requiredAttempts;
     private int attemptCount;
     private int missCount;
@@ -107,7 +121,12 @@ public class NewMonoBehaviourScript : MonoBehaviour
         }
 
         minigameUI = gameObject.AddComponent<FishingMinigameUI>();
-        minigameUI.Initialize(rewardItemIcon);
+        minigameUI.Initialize(
+            rewardItemIcon,
+            targetRingSprite,
+            targetFillSprite,
+            spawnRegionRingSprite);
+        CreateFishingEventUI();
 
         questEvent = FindFirstObjectByType<QuestEvent>(FindObjectsInactive.Include);
         if (questEvent == null)
@@ -164,38 +183,41 @@ public class NewMonoBehaviourScript : MonoBehaviour
                 nextTargetDelay -= Time.unscaledDeltaTime;
                 if (nextTargetDelay <= 0f)
                 {
-                    ShowNextTarget();
-                }
-                break;
-            case GameState.TargetActive:
-                UpdateTarget();
-                break;
-            case GameState.ShowingResult:
-                beatElapsed += Time.unscaledDeltaTime;
-                resultElapsed += Time.unscaledDeltaTime;
-                if (resultElapsed >= activeResultDuration)
-                {
-                    minigameUI.HideTarget();
-                    if (attemptCount >= requiredAttempts)
+                    if (SpawnTarget())
                     {
-                        ShowReward();
-                    }
-                    else if (beatElapsed >= activeMelodyBeatDuration)
-                    {
-                        ShowNextTarget();
+                        nextTargetDelay = GetTargetSpawnInterval();
+                        state = GameState.TargetActive;
                     }
                     else
                     {
-                        state = GameState.WaitingForNextBeat;
+                        nextTargetDelay = 0.05f;
                     }
                 }
                 break;
-            case GameState.WaitingForNextBeat:
-                beatElapsed += Time.unscaledDeltaTime;
-                if (beatElapsed >= activeMelodyBeatDuration)
+            case GameState.TargetActive:
+                UpdateActiveTargets();
+                if (state != GameState.TargetActive)
                 {
-                    ShowNextTarget();
+                    break;
                 }
+
+                if (spawnedTargetCount < requiredAttempts)
+                {
+                    nextTargetDelay -= Time.unscaledDeltaTime;
+                    if (nextTargetDelay <= 0f)
+                    {
+                        if (SpawnTarget())
+                        {
+                            nextTargetDelay = GetTargetSpawnInterval();
+                        }
+                        else
+                        {
+                            nextTargetDelay = 0.05f;
+                        }
+                    }
+                }
+
+                TryShowRewardWhenFinished();
                 break;
             case GameState.ShowingReward:
                 rewardSystem.UpdateReveal(Time.unscaledDeltaTime);
@@ -250,7 +272,10 @@ public class NewMonoBehaviourScript : MonoBehaviour
             return;
         }
 
+        activeTargets.Clear();
+        minigameUI.HideAllTargets();
         HideFishingUIs();
+        SetFishingEventUIActive(true);
 
         if (waterAnimation != null)
         {
@@ -333,49 +358,101 @@ public class NewMonoBehaviourScript : MonoBehaviour
         }
     }
 
-    private void ShowNextTarget()
+    private bool SpawnTarget()
     {
-        beatElapsed = 0f;
+        if (spawnedTargetCount >= requiredAttempts)
+        {
+            return false;
+        }
+
+        int uiSlot = GetAvailableTargetSlot();
+        if (uiSlot < 0)
+        {
+            return false;
+        }
+
         Vector2 regionSize = GetEffectiveSpawnRegionSize();
         float minSize = Mathf.Max(40f, Mathf.Min(targetSizeRange.x, targetSizeRange.y));
         float maxRegionSize = Mathf.Min(regionSize.x, regionSize.y);
         float maxSize = Mathf.Min(Mathf.Max(minSize, Mathf.Max(targetSizeRange.x, targetSizeRange.y)), maxRegionSize);
         minSize = Mathf.Min(minSize, maxSize);
-        activeTargetSize = Random.Range(minSize, maxSize);
-        activeTargetDuration = Mathf.Min(
+        float targetSize = Random.Range(minSize, maxSize);
+        float targetDuration = Mathf.Min(
             Mathf.Max(0.1f, RandomRange(fillDurationRange)),
             activeMelodyBeatDuration * 0.65f);
-        targetElapsed = 0f;
-        totalTargetDuration += activeTargetDuration;
-        totalSpawnDelay += Mathf.Max(0f, activeMelodyBeatDuration - activeTargetDuration);
+        totalTargetDuration += targetDuration;
+        totalSpawnDelay += Mathf.Max(0f, activeMelodyBeatDuration - targetDuration);
         spawnedTargetCount++;
 
-        Vector2 targetCenterRadii = Vector2.Max(Vector2.zero, (regionSize - Vector2.one * activeTargetSize) * 0.5f);
+        Vector2 targetCenterRadii = Vector2.Max(Vector2.zero, (regionSize - Vector2.one * targetSize) * 0.5f);
         Vector2 targetPosition = Vector2.Scale(Random.insideUnitCircle, targetCenterRadii);
-        minigameUI.ShowTarget(activeTargetSize, targetPosition);
+        minigameUI.ShowTarget(uiSlot, targetSize, targetPosition);
+        activeTargets.Add(new ActiveTarget
+        {
+            UiSlot = uiSlot,
+            Size = targetSize,
+            Position = targetPosition,
+            Duration = targetDuration
+        });
         melodyPlayer.PlayNextNote();
-        state = GameState.TargetActive;
+        return true;
     }
 
-    private void UpdateTarget()
+    private float GetTargetSpawnInterval()
     {
-        targetElapsed += Time.unscaledDeltaTime;
-        beatElapsed += Time.unscaledDeltaTime;
-        float progress = Mathf.Clamp01(targetElapsed / activeTargetDuration);
-        minigameUI.SetTargetFill(progress, activeTargetSize);
+        return Mathf.Max(0.05f, activeMelodyBeatDuration * 0.5f);
+    }
 
-        if (targetElapsed >= activeTargetDuration)
+    private int GetAvailableTargetSlot()
+    {
+        bool[] occupiedSlots = new bool[MaxVisibleTargets];
+        foreach (ActiveTarget target in activeTargets)
         {
-            float blink = Mathf.PingPong(Time.unscaledTime * 8f, 1f);
-            minigameUI.ShowTargetReady(blink);
-            float activePerfectWindow = Mathf.Min(
-                perfectWindow,
-                Mathf.Max(0f, activeMelodyBeatDuration - activeTargetDuration));
-            if (targetElapsed >= activeTargetDuration + activePerfectWindow)
+            occupiedSlots[target.UiSlot] = true;
+        }
+
+        for (int i = 0; i < occupiedSlots.Length; i++)
+        {
+            if (!occupiedSlots[i])
             {
-                ShowResult("MISS", new Color(1f, 0.3f, 0.25f));
+                return i;
             }
         }
+
+        return -1;
+    }
+
+    private void UpdateActiveTargets()
+    {
+        float deltaTime = Time.unscaledDeltaTime;
+        float targetLifetime = activeMelodyBeatDuration * MaxVisibleTargets;
+
+        for (int i = activeTargets.Count - 1; i >= 0; i--)
+        {
+            ActiveTarget target = activeTargets[i];
+            target.Elapsed += deltaTime;
+            float progress = Mathf.Clamp01(target.Elapsed / target.Duration);
+            minigameUI.SetTargetFill(target.UiSlot, progress, target.Size);
+
+            if (target.Elapsed >= Mathf.Min(target.Duration + perfectWindow, targetLifetime))
+            {
+                ResolveTarget(target, "MISS");
+                if (state == GameState.ShowingFailure)
+                {
+                    return;
+                }
+
+                continue;
+            }
+
+            if (target.Elapsed >= target.Duration)
+            {
+                float blink = Mathf.PingPong(Time.unscaledTime * 8f, 1f);
+                minigameUI.ShowTargetReady(target.UiSlot, blink);
+            }
+        }
+
+        TryShowRewardWhenFinished();
     }
 
     private void HandleTargetPress(Vector2 pointerPosition)
@@ -383,35 +460,66 @@ public class NewMonoBehaviourScript : MonoBehaviour
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 minigameUI.CanvasRect, pointerPosition, null, out Vector2 localPosition))
         {
-            ShowResult("MISS", new Color(1f, 0.3f, 0.25f));
+            ResolveTarget(GetOldestUnresolvedTarget(), "MISS");
             return;
         }
 
-        float distanceFromCenter = Vector2.Distance(localPosition, minigameUI.TargetRect.anchoredPosition);
-        if (distanceFromCenter > activeTargetSize * 0.5f)
+        ActiveTarget selectedTarget = null;
+        float closestNormalizedDistance = float.MaxValue;
+        foreach (ActiveTarget target in activeTargets)
         {
-            ShowResult("MISS", new Color(1f, 0.3f, 0.25f));
+            float normalizedDistance = Vector2.Distance(localPosition, target.Position) / (target.Size * 0.5f);
+            if (normalizedDistance <= 1f && normalizedDistance < closestNormalizedDistance)
+            {
+                closestNormalizedDistance = normalizedDistance;
+                selectedTarget = target;
+            }
+        }
+
+        if (selectedTarget == null)
+        {
+            selectedTarget = GetOldestUnresolvedTarget();
+            ResolveTarget(selectedTarget, "MISS");
             return;
         }
 
-        float progress = targetElapsed / activeTargetDuration;
+        float progress = selectedTarget.Elapsed / selectedTarget.Duration;
         if (progress < goodTimingThreshold)
         {
-            ShowResult("MISS", new Color(1f, 0.3f, 0.25f));
+            ResolveTarget(selectedTarget, "MISS");
+        }
+        else if (progress >= 1f &&
+                 selectedTarget.Elapsed - selectedTarget.Duration > perfectWindow)
+        {
+            ResolveTarget(selectedTarget, "MISS");
         }
         else if (progress >= 1f)
         {
-            ShowResult("PERFECT", new Color(1f, 0.85f, 0.25f));
+            ResolveTarget(selectedTarget, "PERFECT");
         }
         else
         {
-            ShowResult("GOOD", new Color(0.35f, 1f, 0.55f));
+            ResolveTarget(selectedTarget, "GOOD");
         }
     }
 
-    private void ShowResult(string message, Color color)
+    private ActiveTarget GetOldestUnresolvedTarget()
     {
-        if (state != GameState.TargetActive)
+        ActiveTarget oldestTarget = null;
+        foreach (ActiveTarget target in activeTargets)
+        {
+            if (oldestTarget == null || target.Elapsed > oldestTarget.Elapsed)
+            {
+                oldestTarget = target;
+            }
+        }
+
+        return oldestTarget;
+    }
+
+    private void ResolveTarget(ActiveTarget target, string message)
+    {
+        if (target == null || state != GameState.TargetActive)
         {
             return;
         }
@@ -431,18 +539,23 @@ public class NewMonoBehaviourScript : MonoBehaviour
         }
 
         minigameUI.SetProgress(attemptCount, requiredAttempts);
+        minigameUI.HideTarget(target.UiSlot);
+        activeTargets.Remove(target);
+
         if (missCount >= MaxMisses)
         {
             ShowFailure();
-            return;
         }
+    }
 
-        minigameUI.ShowResult(message, color);
-        resultElapsed = 0f;
-        activeResultDuration = Mathf.Min(
-            resultDuration,
-            Mathf.Max(0.05f, activeMelodyBeatDuration - beatElapsed));
-        state = GameState.ShowingResult;
+    private void TryShowRewardWhenFinished()
+    {
+        if (state == GameState.TargetActive &&
+            spawnedTargetCount >= requiredAttempts &&
+            attemptCount >= requiredAttempts)
+        {
+            ShowReward();
+        }
     }
 
     private void ShowReward()
@@ -466,6 +579,7 @@ public class NewMonoBehaviourScript : MonoBehaviour
         }
 
         questEvent?.RegisterSuccessfulCatch(caughtRarity);
+        SetFishingEventUIActive(false);
         rewardSystem.ShowReward(
             attemptCount,
             goodCount,
@@ -475,6 +589,8 @@ public class NewMonoBehaviourScript : MonoBehaviour
             totalSpawnDelay,
             requiredAttempts,
             activePuddle != null ? activePuddle.Grade.ToString().ToUpperInvariant() : null);
+        activeTargets.Clear();
+        minigameUI.HideAllTargets();
         minigameUI.HideSpawnRegion();
         if (waterAnimation != null)
         {
@@ -506,7 +622,9 @@ public class NewMonoBehaviourScript : MonoBehaviour
     private void ShowFailure()
     {
         melodyPlayer.StopMelody();
+        SetFishingEventUIActive(false);
         minigameUI.ShowFailure();
+        activeTargets.Clear();
         if (waterAnimation != null)
         {
             waterAnimation.SetActive(false);
@@ -521,11 +639,40 @@ public class NewMonoBehaviourScript : MonoBehaviour
         state = GameState.ShowingFailure;
     }
 
+    private void CreateFishingEventUI()
+    {
+        if (fishingEventUiPrefab == null)
+        {
+            return;
+        }
+
+        if (fishingEventUiPrefab.GetComponent<RectTransform>() == null)
+        {
+            Debug.LogError("Fishing event UI prefab needs a RectTransform on its root.", fishingEventUiPrefab);
+            return;
+        }
+
+        fishingEventUiInstance = Instantiate(fishingEventUiPrefab, minigameUI.CanvasRect, false);
+        fishingEventUiInstance.SetActive(false);
+    }
+
+    private void SetFishingEventUIActive(bool isActive)
+    {
+        if (fishingEventUiInstance != null)
+        {
+            fishingEventUiInstance.SetActive(isActive);
+            if (isActive)
+            {
+                fishingEventUiInstance.transform.SetAsLastSibling();
+            }
+        }
+    }
+
     private void DismissReward()
     {
         rewardSystem.HideReward();
         minigameUI.SetProgressVisible(false);
-        minigameUI.HideTarget();
+        minigameUI.HideAllTargets();
         BeginReturnToStart();
     }
 
