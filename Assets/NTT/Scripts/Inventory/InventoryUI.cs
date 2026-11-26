@@ -79,7 +79,7 @@ public class InventoryUI : MonoBehaviour
     public void FilterAll() { currentFilterType = null; UpdateInventoryUI(); }
     public void FilterSeed() { currentFilterType = ItemType.Seed; UpdateInventoryUI(); }
     public void FilterCrop() { currentFilterType = ItemType.Crop; UpdateInventoryUI(); }
-    public void FilterAnimalProduct() { currentFilterType = ItemType.AnimalProduct; UpdateInventoryUI(); }
+    public void FilterHarvest() { currentFilterType = ItemType.Harvest; UpdateInventoryUI(); }
     public void FilterCD() { currentFilterType = ItemType.CD; UpdateInventoryUI(); }
 
     public void UpdateInventoryUI()
