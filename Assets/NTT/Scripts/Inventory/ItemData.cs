@@ -4,6 +4,7 @@ public enum ItemType
 {
     Seed,
     Crop,
+    Harvest,
     AnimalProduct,
     ProcessedGood,
     Fertilizer,

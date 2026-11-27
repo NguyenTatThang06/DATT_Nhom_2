@@ -12,6 +12,15 @@ public class Roll : MonoBehaviour
 
     private ScrollRect scrollRect;
 
+    private void OnEnable()
+    {
+        if (content != null && !content.gameObject.activeSelf)
+        {
+            Debug.LogWarning($"{name}: Content đang bị tắt khi mở panel; đang bật lại.", content);
+            content.gameObject.SetActive(true);
+        }
+    }
+
     private void Awake()
     {
         scrollRect = GetComponent<ScrollRect>();

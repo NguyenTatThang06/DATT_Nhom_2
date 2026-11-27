@@ -167,7 +167,18 @@ public class InventoryManager : MonoBehaviour
 
     public bool AddItem(ItemData itemToAdd, int amount)
     {
-        if (itemToAdd == null || amount <= 0) return false;
+        return AddItem(itemToAdd, amount, requireFullAmount: false);
+    }
+
+    // Used by production retries. A batch that does not fit leaves the inventory unchanged.
+    public bool TryAddFullAmount(ItemData itemToAdd, int amount)
+    {
+        return AddItem(itemToAdd, amount, requireFullAmount: true);
+    }
+
+    private bool AddItem(ItemData itemToAdd, int amount, bool requireFullAmount)
+    {
+        if (itemToAdd == null || amount <= 0 || slots == null) return false;
 
         bool addedSuccessfully = false;
 
@@ -192,7 +203,7 @@ public class InventoryManager : MonoBehaviour
         else
         {
             // 2. Xử lý Item thường
-            int currentTotalExisting = 0;
+            long currentTotalExisting = 0;
             foreach (var slot in slots)
             {
                 if (!slot.IsEmpty && slot.itemData.itemId == itemToAdd.itemId)
@@ -201,7 +212,11 @@ public class InventoryManager : MonoBehaviour
                 }
             }
 
-            if (currentTotalExisting >= itemToAdd.maxStackSize)
+            long availableAmount = itemToAdd.maxStackSize - currentTotalExisting;
+            if (requireFullAmount && amount > availableAmount)
+                return false;
+
+            if (availableAmount <= 0)
             {
                 string warningMsg = $"Vật phẩm {itemToAdd.itemName} đã đạt giới hạn tối đa!";
                 Debug.LogWarning($"[Inventory] {warningMsg}");
@@ -209,9 +224,7 @@ public class InventoryManager : MonoBehaviour
                 return false;
             }
 
-            int allowedAddAmount = itemToAdd.maxStackSize - currentTotalExisting;
-            int actualAmountToAdd = Mathf.Min(amount, allowedAddAmount);
-            int remainingAmount = actualAmountToAdd;
+            int remainingAmount = (int)System.Math.Min(amount, availableAmount);
 
             foreach (var slot in slots)
             {
@@ -234,6 +247,7 @@ public class InventoryManager : MonoBehaviour
                 }
                 else
                 {
+                    if (requireFullAmount) return false;
                     string warningMsg = "Kho chứa đã hết ô trống!";
                     Debug.LogWarning($"[Inventory] {warningMsg}");
                     OnInventoryFull?.Invoke(warningMsg);

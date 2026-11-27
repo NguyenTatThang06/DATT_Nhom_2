@@ -257,6 +257,12 @@ public class PlayFabAuth : MonoBehaviour
 
     private void OnLoginSuccess(LoginResult result)
     {
+        // [LEVEL SYSTEM - ADDED - 26/11/2026]
+        // Gán danh tính trước khi các callback tải hồ sơ và Level có thể hoàn thành.
+        string sessionPlayerId = result.PlayFabId;
+        string sessionEmail = currentLoginEmail;
+        PlayerDataManager.Instance?.SetPlayerInfo(sessionPlayerId, PlayerDataManager.Instance.PlayerID == sessionPlayerId
+            ? PlayerDataManager.Instance.Username : null);
         
         // if(PlayerDataManager.Instance != null)
         // {
@@ -273,8 +279,11 @@ public class PlayFabAuth : MonoBehaviour
 
             result =>
             {
+                // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+                // Bỏ callback cũ nếu phiên hoặc dữ liệu tài khoản đã thay đổi.
+                if (PlayFabSettings.staticPlayer.PlayFabId != sessionPlayerId || result.AccountInfo.PlayFabId != sessionPlayerId) return;
                 welcomeText.text = "WELCOME\n" + result.AccountInfo.Username;
-                PlayerDataManager.Instance.SetPlayerInfo(result.AccountInfo.PlayFabId, result.AccountInfo.Username);
+                PlayerDataManager.Instance?.SetPlayerInfo(sessionPlayerId, result.AccountInfo.Username);
             },
 
             error =>
@@ -293,6 +302,9 @@ public class PlayFabAuth : MonoBehaviour
             },
             result =>
             {
+                // [LEVEL SYSTEM - ADDED - 26/11/2026]
+                // Chỉ chấp nhận kết quả xác minh của lần đăng nhập đang hoạt động.
+                if (PlayFabSettings.staticPlayer.PlayFabId != sessionPlayerId || currentLoginEmail != sessionEmail) return;
                 if (result.PlayerProfile.ContactEmailAddresses != null)
                 {
                     foreach (var email in result.PlayerProfile.ContactEmailAddresses)
@@ -301,7 +313,9 @@ public class PlayFabAuth : MonoBehaviour
                         {
                             if (email.VerificationStatus.ToString() == "Confirmed")
                             {
-                                PlayerDataManager.Instance.LoadPlayerData();
+                                // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+                                // Tải Level sau khi danh tính đã được gán.
+                                PlayerDataManager.Instance?.LoadPlayerData();
 
                                 // Dòng này t chèn vô (Thắng):
                                 FarmDataManager.Instance.LoadFarmData();

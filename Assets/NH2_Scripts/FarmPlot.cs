@@ -256,14 +256,64 @@ public class FarmPlot : MonoBehaviour
         IsBusy = true;
         yield return RunProgress(cropData.harvestDuration, new Color(1f, 0.85f, 0.2f, 1f));
 
-        if (cropData is CropData specificCropData && specificCropData.resultingItemData != null)
+        if (cropData is CropData specificCropData)
         {
-            if (InventoryManager.Instance != null)
+            if (specificCropData.resultingItemData == null)
             {
-                InventoryManager.Instance.AddItem(
-                    specificCropData.resultingItemData, 
-                    specificCropData.harvestQuantity > 0 ? specificCropData.harvestQuantity : 1
-                );
+                Debug.LogError(
+                    $"{name}: Crop '{specificCropData.cropName}' không có Resulting Item Data; không thể thêm vật phẩm thu hoạch.",
+                    this);
+            }
+            else if (InventoryManager.Instance == null)
+            {
+                Debug.LogError(
+                    $"{name}: Không tìm thấy InventoryManager; không thể thêm '{specificCropData.resultingItemData.itemName}' vào inventory.",
+                    this);
+            }
+            else
+            {
+                int quantity = specificCropData.harvestQuantity > 0
+                    ? specificCropData.harvestQuantity
+                    : 1;
+                bool added = InventoryManager.Instance.AddItem(
+                    specificCropData.resultingItemData,
+                    quantity);
+                if (added)
+                {
+                    // [LEVEL SYSTEM - ADDED - 26/11/2026]
+                    // Cấp EXP duy nhất sau khi kho thực sự nhận sản phẩm thu hoạch.
+                    LevelSystemSettings.Award(LevelExpActivity.CropHarvest);
+                    Debug.Log(
+                        $"{name}: Thu hoạch thành công: đã thêm {quantity} '{specificCropData.resultingItemData.itemName}' " +
+                        $"(itemId: {specificCropData.resultingItemData.itemId}, type: {specificCropData.resultingItemData.itemType}) vào inventory.",
+                        this);
+
+                    string cropQuestId = string.IsNullOrWhiteSpace(specificCropData.cropName)
+                        ? string.Empty
+                        : specificCropData.cropName.Trim().ToLowerInvariant();
+                    if (string.IsNullOrEmpty(cropQuestId))
+                    {
+                        Debug.LogError($"{name}: Crop '{specificCropData.name}' thiếu cropName để cập nhật nhiệm vụ thu hoạch.", this);
+                    }
+                    else
+                    {
+                        QuestEvent questEvent = FindFirstObjectByType<QuestEvent>(FindObjectsInactive.Include);
+                        if (questEvent == null)
+                        {
+                            Debug.LogWarning($"{name}: Không tìm thấy QuestEvent; không thể cập nhật nhiệm vụ thu hoạch.", this);
+                        }
+                        else
+                        {
+                            questEvent.RegisterSuccessfulHarvest(cropQuestId, quantity);
+                        }
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning(
+                        $"{name}: InventoryManager không thêm được '{specificCropData.resultingItemData.itemName}' sau khi thu hoạch.",
+                        this);
+                }
             }
         }
 

@@ -10,17 +10,26 @@ public class CoinManager : MonoBehaviour
     [SerializeField] private TMP_Text gemBalanceText;
     [SerializeField] private Image experienceFill;
     [SerializeField] private TMP_Text experienceText;
-    [SerializeField, Min(1)] private int experiencePerLevel = 1000;
+    // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+    // Giữ trường cũ cho prefab đã serialize; PlayerDataManager quyết định ngưỡng EXP.
+#pragma warning disable CS0414
+    [SerializeField, HideInInspector, Min(1)] private int experiencePerLevel = 1000;
+#pragma warning restore CS0414
 
     private static int balance;
     private static int gemBalance;
-    private static int experienceBalance;
+    // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+    // Trạng thái EXP thuộc PlayerDataManager; giữ lại API của Quest và HUD.
+    private PlayerDataManager levelManager;
     private static bool hasInitializedBalance;
 
     public static CoinManager Instance { get; private set; }
     public int Balance => balance;
     public int GemBalance => gemBalance;
-    public int ExperienceBalance => experienceBalance;
+    // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+    // Giữ API tổng EXP cũ, suy ra từ Level hiện tại thay vì lưu bộ đếm thứ hai.
+    public int ExperienceBalance => levelManager != null && levelManager.IsLoaded
+        ? (int)Math.Min((long)(levelManager.Level - 1) * levelManager.ExpToNextLevel + levelManager.EXP, int.MaxValue) : 0;
 
     public event Action<int> BalanceChanged;
     public event Action<int> GemBalanceChanged;
@@ -32,7 +41,8 @@ public class CoinManager : MonoBehaviour
         Instance = null;
         balance = 0;
         gemBalance = 0;
-        experienceBalance = 0;
+        // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+        // EXP được khởi tạo và tải bởi PlayerDataManager.
         hasInitializedBalance = false;
     }
 
@@ -51,11 +61,42 @@ public class CoinManager : MonoBehaviour
         {
             balance = Mathf.Max(0, startingBalance);
             gemBalance = 0;
-            experienceBalance = 0;
+            // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+            // Không khởi tạo lại tiến độ Level khi tạo CoinManager.
             hasInitializedBalance = true;
         }
 
         UpdateBalanceDisplays();
+    }
+
+    // [LEVEL SYSTEM - ADDED - 26/11/2026]
+    // Đồng bộ HUD theo event dữ liệu đã tải và EXP thay đổi.
+    private void OnEnable()
+    {
+        if (Instance != this) return;
+        PlayerDataManager.InstanceChanged += BindLevelData;
+        BindLevelData();
+    }
+
+    private void OnDisable()
+    {
+        PlayerDataManager.InstanceChanged -= BindLevelData;
+        if (levelManager != null) levelManager.OnPlayerDataChanged -= SyncLevelHud;
+        levelManager = null;
+    }
+
+    private void BindLevelData()
+    {
+        if (levelManager != null) levelManager.OnPlayerDataChanged -= SyncLevelHud;
+        levelManager = PlayerDataManager.Instance;
+        if (levelManager != null) levelManager.OnPlayerDataChanged += SyncLevelHud;
+        SyncLevelHud();
+    }
+
+    private void SyncLevelHud()
+    {
+        UpdateExperienceDisplay();
+        ExperienceBalanceChanged?.Invoke(ExperienceBalance);
     }
 
     private void OnDestroy()
@@ -148,9 +189,9 @@ public class CoinManager : MonoBehaviour
             return;
         }
 
-        experienceBalance = (int)Math.Min((long)experienceBalance + amount, int.MaxValue);
-        UpdateExperienceDisplay();
-        ExperienceBalanceChanged?.Invoke(experienceBalance);
+        // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+        // Chuyển EXP đã cấu hình của Quest vào tiến độ được lưu PlayFab.
+        PlayerDataManager.Instance?.AddExp(amount);
     }
 
     private void UpdateBalanceDisplays()
@@ -182,42 +223,23 @@ public class CoinManager : MonoBehaviour
         gemBalanceText.text = $"{gemBalance}";
     }
 
+    // [LEVEL SYSTEM - MODIFIED - 26/11/2026]
+    // Dùng cùng Level, ngưỡng 100 và trạng thái tải với Profile.
     private void UpdateExperienceDisplay()
     {
-        int requiredExperience = Mathf.Max(1, experiencePerLevel);
-        int currentLevelExperience = experienceBalance % requiredExperience;
-        int level = (int)Math.Min((long)experienceBalance / requiredExperience + 1, int.MaxValue);
-
+        bool ready = levelManager != null && levelManager.IsLoaded;
         if (experienceFill != null)
         {
-            RectTransform fillRect = experienceFill.rectTransform;
-            RectTransform backgroundRect = fillRect.parent as RectTransform;
-            if (backgroundRect == null)
+            if (experienceFill.type != Image.Type.Filled)
             {
-                Debug.LogError("The experience fill Image must be a child of its background RectTransform.", this);
+                experienceFill.type = Image.Type.Filled;
+                experienceFill.fillMethod = Image.FillMethod.Horizontal;
+                experienceFill.fillOrigin = 0;
             }
-            else
-            {
-                fillRect.anchorMin = new Vector2(0f, 0f);
-                fillRect.anchorMax = new Vector2(0f, 1f);
-                fillRect.pivot = new Vector2(0f, 0.5f);
-                fillRect.anchoredPosition = Vector2.zero;
-                fillRect.sizeDelta = new Vector2(
-                    backgroundRect.rect.width * currentLevelExperience / requiredExperience,
-                    0f);
-            }
-        }
-        else
-        {
-            Debug.LogWarning("Assign the experience fill Image on the CoinManager component.", this);
+            experienceFill.fillAmount = ready ? levelManager.ExpProgress : 0f;
         }
 
-        if (experienceText == null)
-        {
-            Debug.LogWarning("Assign the experience TMP text on the CoinManager component.", this);
-            return;
-        }
-
-        experienceText.text = $"{level}  "; //EXP: {currentLevelExperience}/{requiredExperience}
+        if (experienceText != null)
+            experienceText.text = ready ? $"{levelManager.Level}  " : "--"; //EXP: {currentLevelExperience}/{requiredExperience}
     }
 }

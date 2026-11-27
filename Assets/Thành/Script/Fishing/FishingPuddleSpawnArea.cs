@@ -10,7 +10,6 @@ public class FishingPuddleSpawnArea : MonoBehaviour
     [SerializeField, Min(1)] private int maxPuddles = 3;
     [SerializeField] private Vector2 spawnIntervalRange = new Vector2(5f, 10f);
     [SerializeField] private Vector2 puddleLifetimeRange = new Vector2(15f, 25f);
-    [SerializeField] private Vector3 rarityLabelOffset = new Vector3(0f, 1f, 0f);
 
     [Header("Rarity Spawn Weights")]
     [SerializeField, Min(0f)] private float commonSpawnWeight = 60f;
@@ -96,7 +95,7 @@ public class FishingPuddleSpawnArea : MonoBehaviour
         }
 
         FishingPuddle.Rarity rarity = GetRandomRarity();
-        puddle.SetRarity(rarity, GetBeatDuration(rarity), rarityLabelOffset);
+        puddle.SetRarity(rarity, GetBeatDuration(rarity));
         spawnedPuddles.Add(new SpawnedPuddle
         {
             Puddle = puddle,
