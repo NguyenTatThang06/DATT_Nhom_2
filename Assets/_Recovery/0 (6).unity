@@ -119,6 +119,17 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!114 &43370974 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 7789625048053326968, guid: 1f882f849e0b3ff4186e600e7050733a, type: 3}
+  m_PrefabInstance: {fileID: 851363992}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
 --- !u!1 &184062112
 GameObject:
   m_ObjectHideFlags: 0
@@ -372,7 +383,7 @@ AudioSource:
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: 716e0c79cf25b2146ab7ebe832a58fba, type: 3}
-  m_PlayOnAwake: 1
+  m_PlayOnAwake: 0
   m_Volume: 0.25
   m_Pitch: 1
   Loop: 0
@@ -472,6 +483,17 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &567862301 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 249813653994773154, guid: 1f882f849e0b3ff4186e600e7050733a, type: 3}
+  m_PrefabInstance: {fileID: 851363992}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
 --- !u!114 &663091610 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 3535625119029093746, guid: 1f882f849e0b3ff4186e600e7050733a, type: 3}
@@ -643,6 +665,10 @@ PrefabInstance:
       propertyPath: m_AnchorMax.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2307383926925830823, guid: 1f882f849e0b3ff4186e600e7050733a, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: -18.779785
+      objectReference: {fileID: 0}
     - target: {fileID: 3563823112349455611, guid: 1f882f849e0b3ff4186e600e7050733a, type: 3}
       propertyPath: m_IsActive
       value: 0
@@ -739,6 +765,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 1f882f849e0b3ff4186e600e7050733a, type: 3}
+--- !u!1 &1044315727 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5476780698194348437, guid: 1f882f849e0b3ff4186e600e7050733a, type: 3}
+  m_PrefabInstance: {fileID: 851363992}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1068101378
 GameObject:
   m_ObjectHideFlags: 0
@@ -823,11 +854,16 @@ MonoBehaviour:
   circleSpawner: {fileID: 1500405236}
   judgementText: {fileID: 663091610}
   judgementDisplayTime: 0.6
+  comboText: {fileID: 567862301}
   bpm: 100
   activationLeadTime: 0.5
   phaseGap: 1
   perfectWindow: 0.05
   goodWindow: 0.15
+  startText: {fileID: 1373181851}
+  startPanel: {fileID: 1044315727}
+  countdownText: {fileID: 43370974}
+  musicManager: {fileID: 0}
   segments:
   - segmentName: Establish Groove
     lengthInBeats: 7
@@ -1125,6 +1161,17 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
+--- !u!114 &1373181851 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8627156139839949901, guid: 1f882f849e0b3ff4186e600e7050733a, type: 3}
+  m_PrefabInstance: {fileID: 851363992}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
 --- !u!1 &1500405235
 GameObject:
   m_ObjectHideFlags: 0

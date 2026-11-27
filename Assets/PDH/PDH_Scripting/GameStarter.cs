@@ -11,6 +11,7 @@ public class GameStarter : MonoBehaviour
     [SerializeField] private TMP_Text countdownText;
     [SerializeField] private MusicManager musicManager;
     [SerializeField] private ObjectManager objectManager;
+    [SerializeField] private GameObject changeMngBtn;
 
     private bool hasStarted = false;
 
@@ -51,6 +52,7 @@ public class GameStarter : MonoBehaviour
     {
         startText.gameObject.SetActive(false);
         countdownText.gameObject.SetActive(true);
+        changeMngBtn.SetActive(false);
 
         for (int i = 3; i >= 1; i--)
         {
